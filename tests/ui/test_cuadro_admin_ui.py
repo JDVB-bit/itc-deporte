@@ -15,11 +15,14 @@ APP_PATH = str(Path(__file__).resolve().parents[2] / "app.py")
 
 def abrir(como=None):
     app = AppTest.from_file(APP_PATH, default_timeout=60).run()
-    if como is None:
-        return app
-    app.sidebar.text_input[0].set_value(como.email)
-    app.sidebar.text_input[1].set_value("da-igual")
-    return next(b for b in app.sidebar.button if "Entrar" in b.label).click().run()
+    if como is not None:
+        app.sidebar.text_input[0].set_value(como.email)
+        app.sidebar.text_input[1].set_value("da-igual")
+        app = next(b for b in app.sidebar.button if "Entrar" in b.label).click().run()
+    # El cuadro se dibuja dentro del torneo, no en la portada.
+    return next(
+        b for b in app.main.button if "Entrar a los Intercursos" in b.label
+    ).click().run()
 
 
 def boton(app, texto):

@@ -29,14 +29,21 @@ def liga(montar):
     return montar(muestra.con_liga_en_marcha())
 
 
+def _ir_a_intercursos(app):
+    """La portada es la vista inicial; las competiciones viven en el torneo."""
+    return next(
+        b for b in app.main.button if "Entrar a los Intercursos" in b.label
+    ).click().run()
+
+
 def abrir(como=None):
-    """Abre la aplicación; con `como`, entra con ese correo."""
+    """Abre la aplicación en Intercursos; con `como`, entra con ese correo."""
     app = AppTest.from_file(APP_PATH, default_timeout=60).run()
-    if como is None:
-        return app
-    app.sidebar.text_input[0].set_value(como.email)
-    app.sidebar.text_input[1].set_value("da-igual")
-    return next(b for b in app.sidebar.button if "Entrar" in b.label).click().run()
+    if como is not None:
+        app.sidebar.text_input[0].set_value(como.email)
+        app.sidebar.text_input[1].set_value("da-igual")
+        app = next(b for b in app.sidebar.button if "Entrar" in b.label).click().run()
+    return _ir_a_intercursos(app)
 
 
 def etiquetas(pestañas) -> list[str]:
@@ -260,7 +267,9 @@ class TestUnFalloDeRedNoTumbaLaPagina:
         sistema.competiciones.listar = explotar
         montar(sistema)
 
-        app = AppTest.from_file(APP_PATH, default_timeout=60).run()
+        # La portada no lista competiciones; entrar al torneo es lo que
+        # dispara la lectura que aquí está caída.
+        app = _ir_a_intercursos(AppTest.from_file(APP_PATH, default_timeout=60).run())
         assert not app.exception, "la excepción llegó a la pantalla"
         assert any("conexión" in e.value for e in app.error)
         assert any("Reintentar" in b.label for b in app.button)
