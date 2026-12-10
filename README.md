@@ -1,119 +1,126 @@
-# ITC Deportes
+# 🏆 ITC DEPORTES
 
-<p align="center">
-  <strong>TODO EL INTERCURSOS, EN UN SOLO LUGAR.</strong>
-</p>
+<div align="center">
 
-<p align="center">
-  Plataforma digital para consultar y gestionar las competencias deportivas de la Escuela Tecnológica Instituto Técnico Central (ETITC).
-</p>
+**TODO EL INTERCURSOS, EN UN SOLO LUGAR.**
 
-<p align="center">
-  <a href="https://itc-deportes.streamlit.app/">
-    <img src="https://img.shields.io/badge/Ver%20aplicaci%C3%B3n-ITC%20Deportes-1f6feb?style=for-the-badge&logo=streamlit&logoColor=red" alt="Ver aplicación">
-  </a>
-</p>
+Tablas, calendarios y cuadros finales de la ETITC. Sin preguntarle a nadie quién ganó el sábado.
 
-<p align="center">
-  <img src="https://img.shields.io/github/last-commit/JDVB-bit/itc-deporte?style=flat-square&label=%C3%9Altimo%20commit" alt="Último commit">
-  <img src="https://img.shields.io/github/issues/JDVB-bit/itc-deporte?style=flat-square&label=Issues" alt="Issues">
-  <img src="https://img.shields.io/github/stars/JDVB-bit/itc-deporte?style=flat-square&label=Stars" alt="Stars">
-  <img src="https://img.shields.io/github/repo-size/JDVB-bit/itc-deporte?style=flat-square&label=Tama%C3%B1o" alt="Tamaño del repositorio">
-</p>
+<a href="https://itc-deportes.streamlit.app/">
+  <img src="https://img.shields.io/badge/Abrir_la_app-itc--deportes.streamlit.app-C9A227?style=for-the-badge&logo=streamlit&logoColor=0C0C0C&labelColor=0C0C0C" alt="Abrir la aplicación">
+</a>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
-  <img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=flat-square&logo=streamlit&logoColor=white" alt="Streamlit">
-  <img src="https://img.shields.io/badge/Supabase-3FCF8E?style=flat-square&logo=supabase&logoColor=white" alt="Supabase">
-  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
-  <img src="https://img.shields.io/badge/Pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white" alt="Pytest">
-</p>
+<br>
+
+![Estado de la app](https://img.shields.io/website?url=https%3A%2F%2Fitc-deportes.streamlit.app&style=flat-square&label=app&up_message=en%20cancha&down_message=en%20el%20vestuario&up_color=3FCF8E&down_color=red&labelColor=0C0C0C)
+![Tests](https://img.shields.io/github/actions/workflow/status/JDVB-bit/itc-deporte/tests.yml?style=flat-square&label=tests&labelColor=0C0C0C)
+![Último commit](https://img.shields.io/github/last-commit/JDVB-bit/itc-deporte?style=flat-square&color=C9A227&labelColor=0C0C0C)
+![Issues](https://img.shields.io/github/issues/JDVB-bit/itc-deporte?style=flat-square&color=C9A227&labelColor=0C0C0C)
+
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white&labelColor=0C0C0C)
+![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=flat-square&logo=streamlit&logoColor=white&labelColor=0C0C0C)
+![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=flat-square&logo=supabase&logoColor=white&labelColor=0C0C0C)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white&labelColor=0C0C0C)
+![Pytest](https://img.shields.io/badge/Pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white&labelColor=0C0C0C)
+![Arquitectura](https://img.shields.io/badge/Clean_Architecture-verificada_en_CI-C9A227?style=flat-square&labelColor=0C0C0C)
+
+</div>
 
 ---
 
-## Sobre el proyecto
+## ¿Qué es ITC Deportes?
 
-**ITC Deportes** es una plataforma web desarrollada para mejorar la organización y el seguimiento de las competencias deportivas de la Escuela Tecnológica Instituto Técnico Central (ETITC).
+En la ETITC, organizar los intercursos significa coordinar equipos, jornadas, resultados y clasificaciones. Durante mucho tiempo, buena parte de esa información podía terminar repartida entre hojas de cálculo, conversaciones y mensajes que no siempre llegaban a todos.
 
-El proyecto surge de la necesidad de reunir en un mismo lugar la información de los intercursos, evitando que los calendarios, resultados, posiciones y enfrentamientos estén dispersos.
+**ITC Deportes nace para poner orden en todo eso.**
 
-La plataforma busca que estudiantes y encargados de los torneos puedan consultar y gestionar la información deportiva de una manera más sencilla y organizada.
+Es una plataforma web desarrollada para la Escuela Tecnológica Instituto Técnico Central (ETITC), donde se pueden consultar y gestionar las competencias deportivas desde un mismo lugar.
 
-## Objetivos
+Si eres estudiante, puedes entrar, elegir tu deporte y consultar cómo va tu curso. Si estás encargado de organizar una competencia, tienes herramientas para administrar equipos, realizar sorteos, registrar marcadores y hacer seguimiento a los cuadros finales.
 
-- Centralizar la información de las competencias deportivas.
-- Facilitar la consulta de calendarios, resultados y posiciones.
-- Mejorar la organización de los torneos.
-- Automatizar la actualización de las tablas de posiciones.
-- Facilitar la administración de equipos, partidos y competencias.
-- Presentar la información de forma clara y accesible.
+La consulta de información está disponible sin necesidad de iniciar sesión.
 
-## Deportes
+## Dos torneos, una misma plataforma
 
-| Deporte | Seguimiento |
+ITC Deportes contempla dos modalidades de competencia:
+
+| Torneo | Descripción |
 |---|---|
-| ⚽ Microfútbol | Partidos, resultados y clasificaciones. |
-| 🏀 Baloncesto | Encuentros y posiciones. |
-| 🏐 Voleibol | Competencias y resultados. |
-| 🤾 Balonmano | Partidos y seguimiento de torneos. |
+| 🏫 **Intercursos** | Los cursos de la ETITC compiten entre sí. Incluye organización por grupos, eliminación directa y seguimiento hasta definir un campeón. |
+| 🤝 **Intercolegiados** | Espacio para organizar las competencias en las que la ETITC participa frente a otros colegios. |
 
-## Funcionalidades
+## Los deportes
 
-### Gestión de competencias
+Cada disciplina tiene sus propias reglas. Por eso, el sistema contempla diferentes formas de calcular los puntos y actualizar las clasificaciones.
 
-- Creación y administración de competencias.
-- Organización de fases y grupos.
-- Inscripción y eliminación de equipos.
-- Sorteo y distribución de grupos.
-
-### Calendario deportivo
-
-- Organización de encuentros.
-- Consulta de jornadas y enfrentamientos.
-- Filtros por equipo, estado y jornada.
-- Seguimiento de partidos pendientes y finalizados.
-
-### Resultados y estadísticas
-
-- Registro y actualización de resultados.
-- Consulta de partidos disputados.
-- Tablas de posiciones.
-- Clasificaciones por grupos.
-- Cuadros de eliminación directa.
-
-### Usuarios y permisos
-
-La plataforma contempla diferentes niveles de acceso:
-
-| Rol | Responsabilidad |
+| Deporte | Sistema de puntuación |
 |---|---|
-| Administrador | Gestiona la plataforma y sus competencias. |
-| Registrador | Realiza las operaciones de gestión autorizadas. |
-| Visitante | Consulta la información deportiva disponible. |
+| ⚽ Microfútbol | 3 puntos por victoria, 1 por empate y 0 por derrota. |
+| 🏀 Baloncesto | 2 puntos por victoria. No contempla empates. |
+| 🏐 Voleibol | Puntuación según los sets ganados y perdidos. |
+| 🤾 Balonmano | 3 puntos por victoria, 1 por empate y 0 por derrota. |
 
-## Tecnologías utilizadas
+El catálogo también contempla fútbol, fútbol sala, tenis de mesa y ajedrez. Además, desde el formulario se puede dar de alta otro deporte.
 
-### Aplicación
+### Una regla especial: voleibol
 
-- **Python:** lenguaje principal del proyecto.
-- **Streamlit:** desarrollo de la interfaz web.
+En voleibol no basta con saber quién ganó. También importa cómo terminó el encuentro.
 
-### Base de datos y autenticación
+| Resultado | Puntos del ganador | Puntos del perdedor |
+|---|---:|---:|
+| 3-0 o 3-1 | 3 | 0 |
+| 3-2 | 2 | 1 |
 
-- **Supabase:** servicios de backend.
-- **PostgreSQL:** gestión de la base de datos relacional.
-- **Supabase Auth:** autenticación y gestión de usuarios.
-- **Row Level Security (RLS):** políticas para controlar el acceso a los datos.
+Un resultado como 2-2 no es válido y el sistema lo rechaza antes de guardarlo. Las reglas de puntuación se aplican según la disciplina correspondiente.
 
-### Desarrollo y pruebas
+---
 
-- **Pytest:** ejecución de pruebas automatizadas.
-- **Git:** control de versiones.
-- **GitHub:** alojamiento y gestión del código fuente.
+## ¿Qué puedes hacer en la plataforma?
 
-## Arquitectura del proyecto
+### Si vienes a consultar
 
-El proyecto está organizado por capas para separar las reglas del negocio, los casos de uso, los servicios externos y la interfaz.
+No necesitas crear una cuenta para revisar la información deportiva disponible.
+
+- Consultar tablas de posiciones por grupo.
+- Identificar el curso al que pertenece cada equipo.
+- Revisar el calendario completo, jornada por jornada.
+- Consultar enfrentamientos y resultados.
+- Seguir los cuadros de eliminación directa.
+- Identificar las finales y los equipos que avanzan mediante *byes*.
+
+### Si estás organizando una competencia
+
+La plataforma contempla herramientas para gestionar el torneo sin tener que llevar cada cambio manualmente en diferentes archivos.
+
+- Crear competencias y configurar sus fases.
+- Definir reglas, fechas y horarios de juego.
+- Inscribir y administrar equipos.
+- Sortear y reorganizar calendarios.
+- Registrar y corregir resultados.
+- Propagar los resultados al cuadro de eliminación.
+- Reubicar equipos dentro del cuadro.
+- Eliminar resultados o cuadros completos.
+- Asignar permisos de registrador por correo.
+
+### Roles y permisos
+
+Cada perfil tiene un alcance diferente dentro de la plataforma.
+
+| Rol | Alcance | Permisos |
+|---|---|---|
+| 👀 **Visitante** | Información pública | Consultar competencias, partidos y clasificaciones. |
+| ✍️ **Registrador** | Sus competiciones | Inscribir equipos, gestionar su competencia y registrar resultados. |
+| 🛠️ **Administrador** | Toda la plataforma | Administrar competencias, sorteos, cuadros y permisos. |
+
+Los permisos no dependen únicamente de ocultar botones en la interfaz. Se comprueban desde la capa de servicio y cuentan con una segunda línea de protección mediante las políticas RLS de PostgreSQL.
+
+---
+
+## Cómo funciona por dentro
+
+ITC Deportes está organizado siguiendo los principios de **Clean Architecture**. La intención es mantener las reglas del negocio separadas de Streamlit, Supabase y otros servicios externos.
+
+La estructura actual del proyecto es:
 
 ```text
 itc-deporte/
@@ -122,9 +129,15 @@ itc-deporte/
 │
 ├── src/
 │   └── itc_deporte/
+│       │
 │       ├── domain/
+│       │   ├── reglas/
+│       │   └── motor/
+│       │
 │       ├── aplicacion/
+│       │
 │       ├── infraestructura/
+│       │
 │       └── ui/
 │
 ├── tests/
@@ -133,58 +146,141 @@ itc-deporte/
 └── requirements.txt
 ```
 
-**Responsabilidad de cada directorio:**
+### Las capas
 
-| Directorio | Responsabilidad |
+| Capa | Responsabilidad |
 |---|---|
-| `domain/` | Reglas y conceptos principales del negocio. |
-| `aplicacion/` | Casos de uso y operaciones de la plataforma. |
-| `infraestructura/` | Conexiones externas y persistencia de datos. |
-| `ui/` | Vistas y componentes de la interfaz. |
+| `domain/` | Reglas deportivas, puntuación, desempates, clasificación y generación de cuadros. |
+| `aplicacion/` | Casos de uso, coordinación de operaciones, permisos y puertos. |
+| `infraestructura/` | Conexiones con Supabase y repositorios en memoria. |
+| `ui/` | Vistas, componentes y presentación de la aplicación. |
 | `tests/` | Pruebas automatizadas. |
-| `docs/` | Documentación del proyecto. |
+| `docs/` | Documentación técnica y decisiones del proyecto. |
 
-## Instalación y ejecución local
+### Decisiones técnicas
 
-Si deseas ejecutar el proyecto en tu equipo, sigue estos pasos.
+Hay varias decisiones detrás del funcionamiento de ITC Deportes que vale la pena destacar:
+
+**1. Reglas deportivas intercambiables**
+
+Cada deporte puede tener su propio sistema de puntuación y formato de competencia. Esto permite incorporar nuevas reglas sin tener que modificar las existentes.
+
+**2. Cuadros de eliminación inmutables**
+
+Al registrar un resultado, el motor devuelve un nuevo cuadro con los avances correspondientes. De esta manera, la propagación se calcula antes de guardar el resultado completo.
+
+**3. Cuadros sin límite fijo de 16 equipos**
+
+La estructura puede crecer según la cantidad de participantes y completar los espacios necesarios mediante *byes*.
+
+**4. Sorteos reproducibles**
+
+El generador recibe una semilla para controlar el azar. Con la misma entrada y semilla se puede reproducir el mismo sorteo, lo que facilita las pruebas.
+
+**5. Pruebas sin depender de la red**
+
+La suite principal utiliza repositorios en memoria. También existen pruebas de contrato que pueden ejecutarse contra Supabase real.
+
+**6. Disponibilidad de la aplicación**
+
+Un workflow programado visita la aplicación periódicamente para ayudar a mantenerla activa en Streamlit Cloud.
+
+---
+
+## Tecnologías utilizadas
+
+| Tecnología | Función dentro del proyecto |
+|---|---|
+| Python 3.11+ | Lenguaje principal de desarrollo. |
+| Streamlit | Interfaz web de la aplicación. |
+| Supabase | Servicios de backend. |
+| PostgreSQL | Base de datos relacional. |
+| Supabase Auth | Autenticación de usuarios. |
+| Row Level Security | Control de acceso a los datos. |
+| Pytest | Pruebas automatizadas. |
+| Git | Control de versiones. |
+| GitHub Actions | Automatización de tareas y CI. |
+
+---
+
+## Bitácora de errores memorables
+
+No todo en el desarrollo sale a la primera. Algunos errores terminaron convirtiéndose en pruebas que ayudan a evitar que vuelvan a aparecer.
+
+Estos son algunos de los casos que dejaron aprendizajes importantes:
+
+- 🕳️ **La primera competición no se podía crear.** El servicio existía y sus pruebas pasaban, pero ningún botón lo invocaba. Esto dejó la necesidad de comprobar que los servicios tengan una ruta real desde la interfaz.
+
+- 🪪 **Todos entraban como visitantes.** Se estaba guardando el identificador del usuario en lugar del token. Supabase no reconocía correctamente la sesión y el repositorio en memoria era menos estricto que el real. Se ajustó el doble de pruebas para reproducir ese comportamiento.
+
+- 👻 **Un usuario llamado `anonimo` tumbó producción.** PostgreSQL esperaba un UUID y recibió una cadena de texto. El problema aparecía especialmente cuando la base de datos estaba vacía.
+
+- 📉 **Una conexión muerta del pool dañaba la página.** Un problema de transporte podía interrumpir la experiencia completa. Se incorporó un mecanismo de reintento antes de dar la operación por fallida.
+
+La idea es que los errores importantes no se queden solamente en una corrección: también deben dejar una prueba que ayude a prevenir regresiones.
+
+---
+
+## Ejecutar ITC Deportes localmente
+
+### Requisitos
+
+- Python 3.11 o superior.
+- Git.
+- Credenciales de un proyecto de Supabase.
 
 ### 1. Clonar el repositorio
 
 ```bash
 git clone https://github.com/JDVB-bit/itc-deporte.git
-```
-
-### 2. Entrar al directorio
-
-```bash
 cd itc-deporte
 ```
 
-### 3. Crear un entorno virtual
+### 2. Crear un entorno virtual
 
 ```bash
 python -m venv venv
 ```
 
-### 4. Activar el entorno virtual
+### 3. Activar el entorno virtual
 
-En Windows PowerShell:
+Windows PowerShell:
 
 ```powershell
 .\venv\Scripts\Activate.ps1
 ```
 
-### 5. Instalar las dependencias
+Linux o macOS:
+
+```bash
+source venv/bin/activate
+```
+
+### 4. Instalar las dependencias
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 6. Configurar las credenciales
+### 5. Configurar las credenciales
 
-Configura las variables y secretos de Supabase que necesita la aplicación.
+Crea el archivo `.streamlit/secrets.toml` con las credenciales correspondientes al proyecto de Supabase.
 
-No publiques claves privadas, contraseñas ni credenciales en el repositorio.
+```toml
+SUPABASE_URL = "https://tu-proyecto.supabase.co"
+SUPABASE_ANON_KEY = "tu-clave-anon"
+SUPABASE_KEY = "tu-clave-service-role"
+```
+
+Las claves se encuentran en la configuración de API de Supabase.
+
+> **Importante:** la clave `service_role` tiene privilegios elevados. Nunca debe exponerse al navegador, publicarse en GitHub ni compartirse. Utiliza únicamente las credenciales necesarias para cada entorno.
+
+### 6. Preparar la base de datos
+
+Consulta la documentación de configuración:
+
+[`docs/FASE_7.md`](docs/FASE_7.md)
 
 ### 7. Ejecutar la aplicación
 
@@ -192,51 +288,70 @@ No publiques claves privadas, contraseñas ni credenciales en el repositorio.
 streamlit run app.py
 ```
 
-## Pruebas
+---
 
-El proyecto utiliza **Pytest** para comprobar el funcionamiento de sus componentes.
+## Pruebas automatizadas
 
-Para ejecutar las pruebas:
+El proyecto utiliza Pytest para comprobar las reglas deportivas, los casos de uso y el comportamiento de sus componentes.
+
+Ejecutar la suite completa:
 
 ```bash
 pytest
 ```
 
-## Próximas etapas
+Ejecutar las pruebas contra Supabase:
 
-El proyecto contempla una evolución progresiva hacia una arquitectura con frontend y backend independientes.
+```bash
+pytest -m supabase
+```
 
-Entre las tecnologías previstas para esta etapa se encuentran:
-
-| Tecnología | Uso previsto |
-|---|---|
-| React + Vite + TypeScript | Desarrollo del frontend. |
-| Tailwind CSS | Estilos y diseño de la interfaz. |
-| FastAPI | Desarrollo de la API REST. |
-| Pydantic | Validación y estructuración de datos. |
-| Supabase | Base de datos y autenticación. |
-| Cloudflare Pages | Despliegue del frontend. |
-| Render | Despliegue del backend. |
-
-La intención es conservar las funcionalidades actuales y mejorar progresivamente la estructura del proyecto y la experiencia de uso.
-
-## Autor
-
-**Creado y desarrollado por Juan David Vieda Bohórquez.**
-
-ITC Deportes es un proyecto de desarrollo de software orientado a resolver una necesidad real dentro del entorno educativo, aplicando conocimientos de programación, bases de datos, arquitectura de software y desarrollo web.
-
-## Enlaces
-
-- **Aplicación:** https://itc-deportes.streamlit.app/
-- **Repositorio:** https://github.com/JDVB-bit/itc-deporte
+> ⚠️ **Atención:** las pruebas marcadas con `supabase` vacían las tablas antes y después de cada ejecución. Deben utilizarse exclusivamente en un proyecto de pruebas, nunca en la base de datos de producción.
 
 ---
 
-<p align="center">
-  <strong>ITC DEPORTES</strong>
-  <br>
-  Todo el intercurso, en un solo lugar.
-  <br><br>
-  Desarrollado para la comunidad educativa de la ETITC.
-</p>
+## Documentación técnica
+
+Para conocer más sobre las decisiones y configuraciones del proyecto:
+
+| Documento | Contenido |
+|---|---|
+| [`docs/REFACTOR_PLAN.md`](docs/REFACTOR_PLAN.md) | Arquitectura y decisiones de refactorización. |
+| [`docs/FASE_7.md`](docs/FASE_7.md) | Configuración del esquema de Supabase. |
+| [`docs/MIGRACION_AUTH.md`](docs/MIGRACION_AUTH.md) | Migración de autenticación propia a Supabase Auth. |
+
+---
+
+## Lo que viene
+
+La aplicación funciona actualmente con Streamlit, pero la separación de las reglas del negocio permite plantear una evolución hacia una arquitectura independiente de frontend y backend.
+
+La siguiente etapa contempla:
+
+| Tecnología | Objetivo |
+|---|---|
+| React + Vite + TypeScript | Construir un frontend independiente. |
+| Tailwind CSS | Desarrollar el sistema de estilos. |
+| FastAPI | Crear una API REST. |
+| Pydantic | Validar y estructurar los datos. |
+| Supabase | Mantener PostgreSQL y la autenticación. |
+| Cloudflare Pages | Alojar el frontend. |
+| Render | Desplegar el backend. |
+
+La migración se realizará progresivamente, conservando las funcionalidades existentes y aprovechando la separación por capas que ya tiene el proyecto.
+
+---
+
+## Autor
+
+<div align="center">
+
+**Hecho por [Juan David Vieda Bohórquez](https://github.com/JDVB-bit)**
+
+ITC Deportes es un proyecto de desarrollo de software creado para la comunidad educativa de la ETITC.
+
+Una iniciativa que reúne programación, bases de datos, arquitectura de software y desarrollo web alrededor de una necesidad real del colegio.
+
+**ITC DEPORTES · Todo el intercurso, en un solo lugar.** 🏆
+
+</div>
