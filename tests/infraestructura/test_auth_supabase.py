@@ -18,7 +18,10 @@ import pytest
 
 from itc_deporte.aplicacion.permisos import Identidad
 from itc_deporte.aplicacion.puertos import Autenticador
-from itc_deporte.infraestructura.supabase.auth import AutenticadorSupabase
+from itc_deporte.infraestructura.supabase.auth import (
+    AutenticadorSupabase,
+    LimiteDeInvitaciones,
+)
 
 
 @dataclass
@@ -223,6 +226,40 @@ class TestInvitar:
 
         with pytest.raises(RuntimeError, match="no devolvió un usuario"):
             AutenticadorSupabase(Cliente()).invitar("x@itc.edu.co")
+
+    def test_el_tope_de_correos_se_traduce_a_su_tipo(self):
+        """No es un fallo del sistema: es una cuota. Si se confundieran, la
+        interfaz no podría decir «inténtalo más tarde» sin alarmar."""
+
+        class AdminAlLimite:
+            def list_users(self):
+                return []
+
+            def invite_user_by_email(self, email):
+                error = RuntimeError("email rate limit exceeded")
+                error.status = 429
+                raise error
+
+        class Cliente:
+            auth = type("A", (), {"admin": AdminAlLimite()})()
+
+        with pytest.raises(LimiteDeInvitaciones, match="límite de correos"):
+            AutenticadorSupabase(Cliente()).invitar("x@itc.edu.co")
+
+    def test_otro_fallo_no_se_disfraza_de_cuota(self):
+        class AdminRoto:
+            def list_users(self):
+                return []
+
+            def invite_user_by_email(self, email):
+                raise RuntimeError("el servidor explotó")
+
+        class Cliente:
+            auth = type("A", (), {"admin": AdminRoto()})()
+
+        with pytest.raises(RuntimeError, match="explotó"):
+            AutenticadorSupabase(Cliente()).invitar("x@itc.edu.co")
+
 
 
 @pytest.mark.supabase

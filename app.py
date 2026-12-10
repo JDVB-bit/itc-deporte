@@ -176,6 +176,8 @@ def barra_lateral(yo: Identidad):
                 st.caption(etiqueta_rol)
                 if st.button("Cerrar sesión"):
                     st.session_state.token = None
+                    st.session_state.pop("identidad", None)
+                    st.session_state.pop("identificado_con", None)
                     st.rerun()
 
         # La lista de competiciones solo tiene sentido dentro de un torneo, y

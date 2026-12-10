@@ -69,7 +69,7 @@ class _Base:
 class CompeticionesSupabase(_Base):
     def obtener(self, competicion_id: CompeticionId) -> Competicion | None:
         fila = self._una(
-            self._db.table("competiciones").select("*").eq("id", competicion_id).execute()
+            self._ejecutar(self._db.table("competiciones").select("*").eq("id", competicion_id))
         )
         if fila is None:
             return None
@@ -83,25 +83,25 @@ class CompeticionesSupabase(_Base):
         recarga, así que con seis competiciones eran trece viajes de red para
         pintar un menú.
         """
-        filas = self._filas(self._db.table("competiciones").select("*").execute())
+        filas = self._filas(self._ejecutar(self._db.table("competiciones").select("*")))
         return self._componer(filas)
 
     def guardar(self, competicion: Competicion) -> None:
-        self._db.table("deportes").upsert(
+        self._ejecutar(self._db.table("deportes").upsert(
             m.deporte_a_fila(competicion.deporte), on_conflict="id"
-        ).execute()
-        self._db.table("competiciones").upsert(
+        ))
+        self._ejecutar(self._db.table("competiciones").upsert(
             m.competicion_a_fila(competicion), on_conflict="id"
-        ).execute()
+        ))
         if competicion.fases:
             # Un solo upsert con todas las fases, no una llamada por fase.
-            self._db.table("fases").upsert(
+            self._ejecutar(self._db.table("fases").upsert(
                 [m.fase_a_fila(f, competicion.id) for f in competicion.fases],
                 on_conflict="competicion_id,id",
-            ).execute()
+            ))
 
     def eliminar(self, competicion_id: CompeticionId) -> None:
-        self._db.table("competiciones").delete().eq("id", competicion_id).execute()
+        self._ejecutar(self._db.table("competiciones").delete().eq("id", competicion_id))
 
     def _componer(self, filas: list[dict]) -> tuple[Competicion, ...]:
         """Compone el lote entero con dos consultas, sean una o veinte filas."""
@@ -123,17 +123,18 @@ class CompeticionesSupabase(_Base):
 
     def _deportes(self, ids: set[str]) -> dict[str, Deporte]:
         filas = self._filas(
-            self._db.table("deportes").select("*").in_("id", sorted(ids)).execute()
+            self._ejecutar(self._db.table("deportes").select("*").in_("id", sorted(ids)))
         )
         return {f["id"]: m.deporte_desde_fila(f) for f in filas}
 
     def _fases(self, competiciones: Sequence[str]) -> dict[str, tuple]:
         filas = self._filas(
-            self._db.table("fases")
-            .select("*")
-            .in_("competicion_id", list(competiciones))
-            .order("orden")
-            .execute()
+            self._ejecutar(
+                self._db.table("fases")
+                .select("*")
+                .in_("competicion_id", list(competiciones))
+                .order("orden")
+            )
         )
         agrupadas: dict[str, list] = {}
         for fila in filas:
@@ -146,7 +147,7 @@ class CompeticionesSupabase(_Base):
 class ParticipantesSupabase(_Base):
     def obtener(self, participante_id: ParticipanteId) -> Participante | None:
         fila = self._una(
-            self._db.table("participantes").select("*").eq("id", participante_id).execute()
+            self._ejecutar(self._db.table("participantes").select("*").eq("id", participante_id))
         )
         if fila is None:
             return None
@@ -154,10 +155,11 @@ class ParticipantesSupabase(_Base):
 
     def de_competicion(self, competicion_id: CompeticionId) -> tuple[Participante, ...]:
         filas = self._filas(
-            self._db.table("participantes")
-            .select("*")
-            .eq("competicion_id", competicion_id)
-            .execute()
+            self._ejecutar(
+                self._db.table("participantes")
+                .select("*")
+                .eq("competicion_id", competicion_id)
+            )
         )
         if not filas:
             return ()
@@ -174,15 +176,15 @@ class ParticipantesSupabase(_Base):
 
     def guardar(self, participante: Participante) -> None:
         self._asegurar_division(participante)
-        self._db.table("participantes").upsert(
+        self._ejecutar(self._db.table("participantes").upsert(
             m.participante_a_fila(participante), on_conflict="id"
-        ).execute()
-        self._db.table("miembros").delete().eq(
+        ))
+        self._ejecutar(self._db.table("miembros").delete().eq(
             "participante_id", participante.id
-        ).execute()
+        ))
         filas = m.miembros_a_filas(participante)
         if filas:
-            self._db.table("miembros").upsert(filas, on_conflict="id").execute()
+            self._ejecutar(self._db.table("miembros").upsert(filas, on_conflict="id"))
 
     def _asegurar_division(self, participante: Participante) -> None:
         """Da de alta la división del participante si aún no existe.
@@ -202,26 +204,27 @@ class ParticipantesSupabase(_Base):
         """
         if not participante.division_id:
             return
-        self._db.table("divisiones").upsert(
+        self._ejecutar(self._db.table("divisiones").upsert(
             {
                 "id": participante.division_id,
                 "competicion_id": participante.competicion_id,
                 "nombre": participante.division_id,
             },
             on_conflict="competicion_id,id",
-        ).execute()
+        ))
 
     def eliminar(self, participante_id: ParticipanteId) -> None:
-        self._db.table("participantes").delete().eq("id", participante_id).execute()
+        self._ejecutar(self._db.table("participantes").delete().eq("id", participante_id))
 
     def _miembros(self, participantes: Sequence[str]) -> list[dict]:
         if not participantes:
             return []
         return self._filas(
-            self._db.table("miembros")
-            .select("*")
-            .in_("participante_id", list(participantes))
-            .execute()
+            self._ejecutar(
+                self._db.table("miembros")
+                .select("*")
+                .in_("participante_id", list(participantes))
+            )
         )
 
 
@@ -234,37 +237,40 @@ class DivisionesSupabase(_Base):
         self, competicion_id: CompeticionId, division_id: str
     ) -> Division | None:
         fila = self._una(
-            self._db.table("divisiones")
-            .select("*")
-            .eq("competicion_id", competicion_id)
-            .eq("id", division_id)
-            .execute()
+            self._ejecutar(
+                self._db.table("divisiones")
+                .select("*")
+                .eq("competicion_id", competicion_id)
+                .eq("id", division_id)
+            )
         )
         return m.division_desde_fila(fila) if fila else None
 
     def de_competicion(self, competicion_id: CompeticionId) -> tuple[Division, ...]:
         filas = self._filas(
-            self._db.table("divisiones")
-            .select("*")
-            .eq("competicion_id", competicion_id)
-            .execute()
+            self._ejecutar(
+                self._db.table("divisiones")
+                .select("*")
+                .eq("competicion_id", competicion_id)
+            )
         )
         return tuple(m.division_desde_fila(f) for f in filas)
 
     def guardar(self, competicion_id: CompeticionId, division: Division) -> None:
-        self._db.table("divisiones").upsert(
+        self._ejecutar(self._db.table("divisiones").upsert(
             m.division_a_fila(division, competicion_id),
             on_conflict="competicion_id,id",
-        ).execute()
+        ))
 
 
 class EnfrentamientosSupabase(_Base):
     def obtener(self, enfrentamiento_id: EnfrentamientoId) -> Enfrentamiento | None:
         fila = self._una(
-            self._db.table("enfrentamientos")
-            .select("*")
-            .eq("id", enfrentamiento_id)
-            .execute()
+            self._ejecutar(
+                self._db.table("enfrentamientos")
+                .select("*")
+                .eq("id", enfrentamiento_id)
+            )
         )
         if fila is None:
             return None
@@ -273,7 +279,7 @@ class EnfrentamientosSupabase(_Base):
 
     def de_fase(self, fase_id: FaseId) -> tuple[Enfrentamiento, ...]:
         filas = self._filas(
-            self._db.table("enfrentamientos").select("*").eq("fase_id", fase_id).execute()
+            self._ejecutar(self._db.table("enfrentamientos").select("*").eq("fase_id", fase_id))
         )
         if not filas:
             return ()
@@ -305,9 +311,9 @@ class EnfrentamientosSupabase(_Base):
                 "No se puede guardar un enfrentamiento sin competición ni fase: "
                 + ", ".join(map(repr, huerfanos))
             )
-        self._db.table("enfrentamientos").upsert(
+        self._ejecutar(self._db.table("enfrentamientos").upsert(
             [m.enfrentamiento_a_fila(e) for e in enfrentamientos], on_conflict="id"
-        ).execute()
+        ))
 
         marcadores = [
             fila
@@ -315,29 +321,30 @@ class EnfrentamientosSupabase(_Base):
             if fila is not None
         ]
         if marcadores:
-            self._db.table("marcadores").upsert(
+            self._ejecutar(self._db.table("marcadores").upsert(
                 marcadores, on_conflict="enfrentamiento_id"
-            ).execute()
+            ))
 
         # Un enfrentamiento que perdió su marcador —una casilla del cuadro que
         # se recalculó— tiene que perderlo también en la base.
         sin_marcador = [e.id for e in enfrentamientos if e.marcador is None]
         if sin_marcador:
-            self._db.table("marcadores").delete().in_(
+            self._ejecutar(self._db.table("marcadores").delete().in_(
                 "enfrentamiento_id", sin_marcador
-            ).execute()
+            ))
 
     def eliminar_de_fase(self, fase_id: FaseId) -> None:
-        self._db.table("enfrentamientos").delete().eq("fase_id", fase_id).execute()
+        self._ejecutar(self._db.table("enfrentamientos").delete().eq("fase_id", fase_id))
 
     def _marcadores(self, ids: Sequence[str]) -> dict[str, dict]:
         if not ids:
             return {}
         filas = self._filas(
-            self._db.table("marcadores")
-            .select("*")
-            .in_("enfrentamiento_id", list(ids))
-            .execute()
+            self._ejecutar(
+                self._db.table("marcadores")
+                .select("*")
+                .in_("enfrentamiento_id", list(ids))
+            )
         )
         return {f["enfrentamiento_id"]: f for f in filas}
 
@@ -354,28 +361,29 @@ class ConcesionesSupabase(_Base):
         if not _es_uuid(usuario_id):
             return ()
         filas = self._filas(
-            self._db.table("concesiones").select("*").eq("usuario_id", usuario_id).execute()
+            self._ejecutar(self._db.table("concesiones").select("*").eq("usuario_id", usuario_id))
         )
         return tuple(_concesion_desde_fila(f) for f in filas)
 
     def de_competicion(self, competicion_id: CompeticionId) -> tuple[Concesion, ...]:
         filas = self._filas(
-            self._db.table("concesiones")
-            .select("*")
-            .eq("competicion_id", competicion_id)
-            .execute()
+            self._ejecutar(
+                self._db.table("concesiones")
+                .select("*")
+                .eq("competicion_id", competicion_id)
+            )
         )
         return tuple(_concesion_desde_fila(f) for f in filas)
 
     def otorgar(self, concesion: Concesion) -> None:
-        self._db.table("concesiones").upsert(
+        self._ejecutar(self._db.table("concesiones").upsert(
             {
                 "usuario_id": concesion.usuario_id,
                 "competicion_id": concesion.competicion_id,
                 "rol": concesion.rol.value,
             },
             on_conflict="usuario_id,competicion_id",
-        ).execute()
+        ))
 
     def revocar(
         self, usuario_id: str, competicion_id: CompeticionId | None = None
@@ -385,7 +393,7 @@ class ConcesionesSupabase(_Base):
             consulta = consulta.is_("competicion_id", "null")
         else:
             consulta = consulta.eq("competicion_id", competicion_id)
-        consulta.execute()
+        self._ejecutar(consulta)
 
 
 def _es_uuid(valor: str) -> bool:

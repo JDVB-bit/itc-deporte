@@ -55,11 +55,14 @@ def base_vacia(montar):
 
 def _abrir(como=None):
     app = AppTest.from_file(APP_PATH, default_timeout=60).run()
-    if como is None:
-        return app
-    app.sidebar.text_input[0].set_value(como.email)
-    app.sidebar.text_input[1].set_value("da-igual")
-    return next(b for b in app.sidebar.button if "Entrar" in b.label).click().run()
+    if como is not None:
+        app.sidebar.text_input[0].set_value(como.email)
+        app.sidebar.text_input[1].set_value("da-igual")
+        app = next(b for b in app.sidebar.button if "Entrar" in b.label).click().run()
+    # Crear competición vive dentro de un torneo; la portada no lo muestra.
+    return next(
+        b for b in app.main.button if "Entrar a los Intercursos" in b.label
+    ).click().run()
 
 
 def _campo(app, etiqueta, tipo="text_input"):

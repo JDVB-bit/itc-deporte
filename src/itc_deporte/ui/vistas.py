@@ -13,8 +13,6 @@ import unicodedata
 from dataclasses import replace
 
 import streamlit as st
-import pandas as pd
-from html import escape as _esc
 
 from ..aplicacion.errores import ErrorDeAplicacion
 from ..aplicacion.permisos import Accion, Identidad
@@ -37,11 +35,14 @@ from ..domain.reglas.fixture import ConfigFixture
 from ..domain.enfrentamiento import Marcador
 from ..domain.errores import ErrorDeDominio
 from ..domain.motor.bracket import nombre_de_ronda
+from ..infraestructura.supabase.auth import LimiteDeInvitaciones
 from . import tema
 from .composicion import ERRORES_DE_RED
 
 
-def _ejecutar(accion, *args, exito: str = "Hecho.", **kwargs) -> bool:
+def _ejecutar(
+    accion, *args, exito: str = "Hecho.", cargando: str = "Procesando...", **kwargs
+) -> bool:
     """Llama a un servicio y traduce sus errores a mensajes.
 
     Los tipos que puede lanzar el sistema tienen significados distintos y
@@ -54,9 +55,15 @@ def _ejecutar(accion, *args, exito: str = "Hecho.", **kwargs) -> bool:
     la acción parece no haber hecho nada.
     """
     try:
-        accion(*args, **kwargs)
+        with st.spinner(cargando):
+            accion(*args, **kwargs)
     except PermissionError as error:
         st.error(f"🔒 {error}")
+        return False
+    except LimiteDeInvitaciones as error:
+        # Es una cuota del proveedor, no un dato inválido: conviene decirlo
+        # con claridad y sin el tono de "operación improcedente".
+        st.warning(str(error), icon="✉️")
         return False
     except ErrorDeAplicacion as error:
         st.warning(str(error))
@@ -130,6 +137,7 @@ def tabla_de_posiciones(servicios, competicion, fase) -> None:
             if filas is None:
                 return
             if filas:
+                _resumen_clasificacion(filas, nombres)
                 _pintar_clasificacion(filas, nombres, cursos)
             else:
                 st.caption("Este grupo todavía no tiene participantes.")
@@ -141,7 +149,34 @@ def tabla_de_posiciones(servicios, competicion, fase) -> None:
     if not filas:
         st.info("Todavía no hay participantes inscritos.")
         return
+    _resumen_clasificacion(filas, nombres)
     _pintar_clasificacion(filas, nombres, cursos, cupos)
+
+
+def _resumen_clasificacion(filas, nombres: dict[str, str]) -> None:
+    """Resumen compacto para leer la tabla rápido (especialmente en móvil)."""
+    jugados = sum(f.jugados for f in filas) // 2
+    a_favor = sum(f.a_favor for f in filas)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Equipos", len(filas))
+    c2.metric("Partidos jugados", jugados)
+    # Genérico a propósito: son goles en fútbol, sets en voleibol, carreras en
+    # béisbol. La etiqueta no puede prometer un deporte concreto.
+    c3.metric("A favor", a_favor)
+    if not jugados:
+        # Sin partidos no hay líder: nombrar al primero de la tabla sería
+        # inventarse un puesto que nadie ha ganado todavía.
+        st.caption("Todavía no se ha jugado ningún partido: la tabla está en cero.")
+        return
+    lider = filas[0]
+    nombre_lider = nombres.get(lider.participante_id, str(lider.participante_id))
+    st.caption(
+        f"Líder actual: {nombre_lider} · {lider.puntos} pts · DG {lider.diferencia:+d}"
+    )
+
+
+def _nombre_de_equipo(nombres: dict[str, str], participante_id) -> str:
+    return nombres.get(participante_id, str(participante_id))
 
 
 def calendario(servicios, competicion, fase, actor: Identidad) -> None:
@@ -161,21 +196,84 @@ def calendario(servicios, competicion, fase, actor: Identidad) -> None:
     for partido in partidos:
         por_jornada.setdefault(partido.jornada or 0, []).append(partido)
 
-    for jornada in sorted(por_jornada):
-        fecha = next(
-            (p.fecha for p in por_jornada[jornada] if p.fecha), None
-        )
+    jornadas = sorted(por_jornada)
+    totales = len(partidos)
+    jugados = sum(1 for p in partidos if p.marcador is not None)
+    pendientes = totales - jugados
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Partidos", totales)
+    c2.metric("Jugados", jugados)
+    c3.metric("Pendientes", pendientes)
+
+    equipos = sorted({n for n in nombres.values()})
+    filtro, estado, jornada_elegida = _filtros_calendario(
+        competicion, fase, jornadas, equipos
+    )
+    consulta = "" if filtro == "Todos" else filtro
+
+    mostrados = 0
+    for jornada in jornadas:
+        if jornada_elegida != "Todas" and jornada != jornada_elegida:
+            continue
+        fecha = next((p.fecha for p in por_jornada[jornada] if p.fecha), None)
         etiqueta = f"Jornada {jornada}"
         if fecha:
             etiqueta += f" · {fecha.strftime('%d/%m/%Y %H:%M')}"
-        with st.expander(etiqueta, expanded=jornada == min(por_jornada)):
-            for partido in por_jornada[jornada]:
-                _fila_de_partido(servicios, partido, nombres, puede, actor)
+        visibles = []
+        for partido in por_jornada[jornada]:
+            local = _nombre_de_equipo(nombres, partido.local)
+            visitante = _nombre_de_equipo(nombres, partido.visitante)
+            if consulta and consulta != local and consulta != visitante:
+                continue
+            if estado == "Jugados" and partido.marcador is None:
+                continue
+            if estado == "Pendientes" and partido.marcador is not None:
+                continue
+            visibles.append((partido, local, visitante))
+        if not visibles:
+            continue
+        # `mostrados` aún cuenta lo pintado en jornadas anteriores: la primera
+        # jornada con partidos es la que se despliega.
+        with st.expander(
+            f"{etiqueta} · {len(visibles)} partido(s)", expanded=mostrados == 0
+        ):
+            for partido, local, visitante in visibles:
+                _fila_de_partido(servicios, partido, local, visitante, puede, actor)
+        mostrados += len(visibles)
+
+    if consulta or estado != "Todos" or jornada_elegida != "Todas":
+        # Sin esto, filtrar parece que borra partidos del torneo en vez de
+        # limitar la vista: el total sigue siendo el mismo.
+        st.caption(f"Mostrando {mostrados} de {totales} partidos.")
+    if mostrados == 0:
+        st.info("No hay partidos que coincidan con el filtro.")
 
 
-def _fila_de_partido(servicios, partido, nombres, puede_registrar, actor) -> None:
-    local = nombres.get(partido.local, partido.local)
-    visitante = nombres.get(partido.visitante, partido.visitante)
+def _filtros_calendario(competicion, fase, jornadas: list[int], equipos: list[str]):
+    """Filtros de calendario. En móvil se apilan por columnas de Streamlit.
+
+    La clave de cada widget incluye competición y fase: Streamlit conserva el
+    estado por clave, y una clave fija arrastraría el equipo elegido en un
+    torneo al calendario de otro, donde puede no existir.
+    """
+    sufijo = f"{competicion.id}-{fase.id}"
+    c1, c2, c3 = st.columns([2, 1, 1])
+    opciones_equipos = ["Todos", *equipos]
+    filtro = c1.selectbox("Equipo", opciones_equipos, key=f"cal-equipo-{sufijo}")
+    estado = c2.selectbox(
+        "Estado", ["Todos", "Pendientes", "Jugados"], key=f"cal-estado-{sufijo}"
+    )
+    opciones = ["Todas", *jornadas]
+    jornada = c3.selectbox(
+        "Jornada",
+        opciones,
+        key=f"cal-jornada-{sufijo}",
+        format_func=lambda j: "Todas" if j == "Todas" else f"Jornada {j}",
+    )
+    return filtro, estado, jornada
+
+
+def _fila_de_partido(servicios, partido, local: str, visitante: str, puede_registrar, actor) -> None:
     marcador = partido.marcador
     tema.partido(local, visitante, marcador)
 
@@ -201,6 +299,7 @@ def _fila_de_partido(servicios, partido, nombres, puede_registrar, actor) -> Non
                     partido.id,
                     Marcador(int(g1), int(g2)),
                     exito="Resultado registrado.",
+                    cargando="Guardando resultado...",
                 ):
                     st.rerun()
 
