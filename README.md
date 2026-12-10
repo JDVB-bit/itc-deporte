@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://itc-deportes.streamlit.app/">
-    <img src="https://img.shields.io/badge/Ver%20aplicaci%C3%B3n-ITC%20Deportes-1f6feb?style=for-the-badge&logo=streamlit&logoColor=white" alt="Ver aplicación">
+    <img src="https://img.shields.io/badge/Ver%20aplicaci%C3%B3n-ITC%20Deportes-1f6feb?style=for-the-badge&logo=streamlit&logoColor=red" alt="Ver aplicación">
   </a>
 </p>
 
