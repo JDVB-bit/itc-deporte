@@ -22,7 +22,7 @@ Tablas, calendarios y cuadros finales de la ETITC. Sin preguntarle a nadie quié
 ![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=flat-square&logo=supabase&logoColor=white&labelColor=0C0C0C)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white&labelColor=0C0C0C)
 ![Pytest](https://img.shields.io/badge/Pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white&labelColor=0C0C0C)
-![Arquitectura](https://img.shields.io/badge/Clean_Architecture-verificada_en_CI-C9A227?style=flat-square&labelColor=0C0C0C)
+
 
 </div>
 
