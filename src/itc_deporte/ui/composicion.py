@@ -32,6 +32,7 @@ from ..aplicacion.servicios import (
     ServicioDeCompeticiones,
     ServicioDeCuadroFinal,
     ServicioDeInscripciones,
+    ServicioDeJugadores,
     ServicioDeRegistradores,
     ServicioDeResultados,
     ServicioDeSorteo,
@@ -79,6 +80,7 @@ class Servicios:
     clasificacion: Any
     cuadro: Any
     registradores: Any
+    jugadores: Any
     autenticador: Any
     politica: Any
 
@@ -138,6 +140,7 @@ def ensamblar(repositorios, autenticador) -> Servicios:
         registradores=ServicioDeRegistradores(
             competiciones, concesiones, autenticador, politica
         ),
+        jugadores=ServicioDeJugadores(competiciones, participantes, politica),
         autenticador=autenticador,
         politica=politica,
     )

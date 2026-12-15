@@ -149,17 +149,18 @@ class Politica:
     def __init__(self, concesiones) -> None:
         self._concesiones = concesiones
 
-    def es_registrador_en_alguna(self, identidad: Identidad) -> bool:
-        """Si tiene concesión de registrador en algún deporte, el que sea.
-
-        Se usa en la UI para mostrar el rol genérico 'Registrador' cuando
-        no hay competición específica seleccionada.
-        """
+    def deporte_registrador(self, identidad: Identidad) -> str | None:
+        """Deporte de la concesión de registrador de la identidad."""
         if identidad is ANONIMO:
-            return False
-        return any(
-            concesion.rol is Rol.REGISTRADOR
-            for concesion in self._concesiones.de_usuario(identidad.usuario_id)
+            return None
+        return next(
+            (
+                concesion.deporte_id
+                for concesion in self._concesiones.de_usuario(identidad.usuario_id)
+                if concesion.rol is Rol.REGISTRADOR
+                and concesion.deporte_id is not None
+            ),
+            None,
         )
 
     def roles_de(

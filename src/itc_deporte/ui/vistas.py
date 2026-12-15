@@ -312,7 +312,7 @@ def cuadro_final(servicios, competicion, fase, actor: Identidad) -> None:
     }
     deporte_id = competicion.deporte.id
     puede_generar = servicios.politica.puede(
-        actor, Accion.SORTEAR, competicion.id, deporte_id
+        actor, Accion.GENERAR_CUADRO, competicion.id, deporte_id
     )
     puede_registrar = servicios.politica.puede(
         actor, Accion.REGISTRAR_RESULTADO, competicion.id, deporte_id
@@ -485,6 +485,49 @@ def _retirar(servicios, inscritos, actor: Identidad) -> None:
                 st.rerun()
 
 
+def _gestionar_jugadores(
+    servicios, inscritos, actor: Identidad, competicion_id: str, deporte_id: str
+) -> None:
+    """Expander por equipo para agregar/retirar jugadores."""
+    for p in inscritos:
+        with st.expander(f"👥 {p.nombre} ({len(p.miembros)} jugadores)"):
+            if p.miembros:
+                for m in p.miembros:
+                    dorsal = f" · dorsal {m.dorsal}" if m.dorsal is not None else ""
+                    cols = st.columns([4, 1])
+                    cols[0].write(f"• {m.nombre}{dorsal}")
+                    if cols[1].button("✕", key=f"retirar-jugador-{m.id}", help="Retirar jugador"):
+                        if _ejecutar(
+                            servicios.jugadores.retirar,
+                            actor,
+                            p.id,
+                            m.id,
+                            exito=f"{m.nombre} retirado de {p.nombre}.",
+                        ):
+                            st.rerun()
+            else:
+                st.caption("Sin jugadores aún.")
+
+            with st.form(f"agregar-jugador-{p.id}", clear_on_submit=True):
+                cols = st.columns([3, 1, 1])
+                nombre = cols[0].text_input("Nombre", key=f"jug-nombre-{p.id}")
+                dorsal = cols[1].number_input("Dorsal (opcional)", min_value=0, value=0, step=1, key=f"jug-dorsal-{p.id}")
+                enviado = cols[2].form_submit_button("Agregar", width="stretch")
+            if enviado and nombre.strip():
+                dorsal_val = dorsal if dorsal > 0 else None
+                if _ejecutar(
+                    servicios.jugadores.agregar,
+                    actor,
+                    p.id,
+                    nombre.strip(),
+                    dorsal_val,
+                    exito=f"{nombre} agregado a {p.nombre}.",
+                ):
+                    st.rerun()
+            elif enviado:
+                st.warning("Escribe el nombre del jugador.")
+
+
 def participantes(servicios, competicion, actor: Identidad) -> None:
     """Lista e inscripción.
 
@@ -540,6 +583,14 @@ def participantes(servicios, competicion, actor: Identidad) -> None:
                 "Todavía no hay participantes inscritos."
                 + ("" if puede else " Un administrador o registrador puede añadirlos.")
             )
+
+    # Gestión de jugadores (miembros) por equipo - fuera del hueco para no interferir con el formulario de inscripción
+    puede_gestionar_jugadores = servicios.politica.puede(
+        actor, Accion.GESTIONAR_JUGADORES, competicion.id, deporte_id
+    )
+    if puede_gestionar_jugadores and inscritos:
+        _gestionar_jugadores(servicios, inscritos, actor, competicion.id, deporte_id)
+
 
 # ── Administración ──────────────────────────────────────────────────────────
 

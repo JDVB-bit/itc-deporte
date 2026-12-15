@@ -13,6 +13,7 @@ from .clasificacion import ServicioDeClasificacion
 from .competiciones import ServicioDeCompeticiones
 from .cuadro import ServicioDeCuadroFinal
 from .inscripciones import ServicioDeInscripciones
+from .jugadores import ServicioDeJugadores
 from .registradores import ServicioDeRegistradores
 from .resultados import ServicioDeResultados
 from .sorteo import ServicioDeSorteo
@@ -22,6 +23,7 @@ __all__ = [
     "ServicioDeCompeticiones",
     "ServicioDeCuadroFinal",
     "ServicioDeInscripciones",
+    "ServicioDeJugadores",
     "ServicioDeRegistradores",
     "ServicioDeResultados",
     "ServicioDeSorteo",
