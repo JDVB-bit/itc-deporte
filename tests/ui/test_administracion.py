@@ -76,15 +76,17 @@ def _campo(app, etiqueta, tipo="text_input"):
     return next(c for c in getattr(app, tipo) if c.label == etiqueta)
 
 
-def _elegir_deporte(app, clave: str | None):
-    """Selecciona un deporte del catálogo, o «➕ Otro…» con `None`.
+def _elegir_deporte(app, clave: str):
+    """Selecciona un deporte del catálogo.
 
     Va fuera del formulario, así que cambiarlo redibuja: de ahí el `.run()`.
     """
-    from itc_deporte.ui.vistas import A_MEDIDA
-
     selector = _campo(app, "Deporte", "selectbox")
-    return selector.set_value(DEPORTES[clave] if clave else A_MEDIDA).run()
+    # El selectbox muestra "⚽ Microfútbol", "🏀 Baloncesto", etc.
+    # El valor que guarda Streamlit es el objeto DeporteDelCatalogo.
+    # Buscamos por la clave del catálogo.
+    catalogo = DEPORTES[clave]
+    return selector.set_value(catalogo).run()
 
 
 def _rellenar_y_crear(app, nombre="Intercursos Baloncesto", deporte="baloncesto"):
@@ -193,39 +195,6 @@ class TestLasReglasVienenDelDeporte:
         assert not app.exception
         assert not base_vacia.listar()
         assert any("empatar" in w.value for w in app.warning)
-
-
-class TestUnDeporteQueNoEstaEnElCatalogo:
-    def test_se_puede_dar_de_alta_al_primer_intento(self, base_vacia):
-        """El fallo que tenía: los campos del deporte a medida vivían dentro del
-        formulario, donde cambiar el selector no redibuja. Solo aparecían al
-        enviar, y en ese mismo momento nacían vacíos, así que el primer intento
-        siempre se saldaba con «escribe un deporte»."""
-        app = _elegir_deporte(_abrir(como=ADMIN), None)
-        _campo(app, "Nombre del deporte").set_value("Balonmano")
-        _campo(app, "Nombre").set_value("Intercursos Balonmano")
-        app = next(b for b in app.button if "Crear competici" in b.label).click().run()
-        assert not app.exception
-        assert base_vacia.listar(), "no se creó al primer intento"
-        assert base_vacia.listar()[0].deporte.nombre == "Balonmano"
-
-    def test_puede_elegir_como_se_puntua(self, base_vacia):
-        app = _elegir_deporte(_abrir(como=ADMIN), None)
-        _campo(app, "Sistema de puntuación", "selectbox").set_value("por_sets")
-        app = app.run()
-        _campo(app, "Nombre del deporte").set_value("Bádminton")
-        _campo(app, "Nombre").set_value("Intercursos Bádminton")
-        app = next(b for b in app.button if "Crear competici" in b.label).click().run()
-        assert not app.exception
-        reglas = base_vacia.listar()[0].reglas
-        assert reglas.puntuacion.puntos(Marcador(3, 2)) == (2, 1)
-
-    def test_sin_nombre_de_deporte_lo_dice(self, base_vacia):
-        app = _elegir_deporte(_abrir(como=ADMIN), None)
-        _campo(app, "Nombre").set_value("Sin deporte")
-        app = next(b for b in app.button if "Crear competici" in b.label).click().run()
-        assert not base_vacia.listar()
-        assert any("nombre del deporte" in w.value.lower() for w in app.warning)
 
 
 class TestUnRegistradorTambienCrea:

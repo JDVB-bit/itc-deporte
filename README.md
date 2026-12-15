@@ -60,8 +60,6 @@ Cada disciplina tiene sus propias reglas. Por eso, el sistema contempla diferent
 | 🏐 Voleibol | Puntuación según los sets ganados y perdidos. |
 | 🤾 Balonmano | 3 puntos por victoria, 1 por empate y 0 por derrota. |
 
-El catálogo también contempla fútbol, fútbol sala, tenis de mesa y ajedrez. Además, desde el formulario se puede dar de alta otro deporte.
-
 ### Una regla especial: voleibol
 
 En voleibol no basta con saber quién ganó. También importa cómo terminó el encuentro.

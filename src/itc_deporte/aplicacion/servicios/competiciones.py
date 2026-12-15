@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from ...domain.competicion import Competicion, EstadoCompeticion
 from ...domain.identidades import CompeticionId
+from ...domain.reglas.catalogo import DEPORTES
 from ..errores import NoEncontrado, OperacionInvalida
 from ..permisos import Accion, Concesion, Identidad, Politica, Rol
 from ..puertos import RepositorioDeCompeticiones, RepositorioDeConcesiones
@@ -41,11 +42,25 @@ class ServicioDeCompeticiones:
     def crear(self, actor: Identidad, competicion: Competicion) -> Competicion:
         """Da de alta una competición ya armada."""
         self._politica.exigir(actor, Accion.CREAR_COMPETICION)
+        self._validar_deporte_oficial(competicion.deporte.id)
         if self._competiciones.obtener(competicion.id) is not None:
             raise OperacionInvalida(f"Ya existe la competición {competicion.id!r}.")
         self._competiciones.guardar(competicion)
         self._conceder_al_creador(actor, competicion.id)
         return competicion
+
+    def _validar_deporte_oficial(self, deporte_id: str) -> None:
+        """Valida que el deporte pertenezca al catálogo oficial cerrado.
+
+        No confía en la UI ni en el CHECK de PostgreSQL; valida en la capa
+        de aplicación usando la misma fuente de verdad del dominio.
+        """
+        if deporte_id not in DEPORTES:
+            permitidos = ", ".join(sorted(DEPORTES.keys()))
+            raise OperacionInvalida(
+                f"Deporte {deporte_id!r} no está en el catálogo oficial. "
+                f"Permitidos: {permitidos}."
+            )
 
     def _conceder_al_creador(
         self, actor: Identidad, competicion_id: CompeticionId

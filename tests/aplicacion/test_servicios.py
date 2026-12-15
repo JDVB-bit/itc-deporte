@@ -179,6 +179,16 @@ class TestCompeticiones:
         )
         assert competicion.estado is EstadoCompeticion.EN_CURSO
 
+    def test_crear_con_deporte_invalido_rechaza_antes_de_persistir(self, servicios):
+        """El servicio valida el deporte contra el catálogo antes de persistir."""
+        from itc_deporte.domain.reglas.catalogo import DEPORTES
+        deporte_invalido = Deporte("futbol", "Fútbol", "⚽")
+        assert deporte_invalido.id not in DEPORTES
+        with pytest.raises(OperacionInvalida, match="no está en el catálogo oficial"):
+            servicios["competiciones"].crear(
+                ADMIN, competicion_de_prueba(deporte=deporte_invalido)
+            )
+
     def test_el_deporte_y_la_puntuacion_salen_del_catalogo(self, servicios):
         """Siguen siendo dato configurable sin necesidad de plantillas."""
         voley = competicion_de_prueba(deporte=VOLEIBOL, puntuacion=PorSets())
