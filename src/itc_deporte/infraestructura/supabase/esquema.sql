@@ -15,15 +15,17 @@
 
 -- ── Catálogo ────────────────────────────────────────────────────────────────
 
-create table deportes (
+create table if not exists deportes (
     id     text primary key,
     nombre text not null check (length(trim(nombre)) > 0),
-    icono  text not null default ''
+    icono  text not null default '',
+    -- Catálogo cerrado: solo los cuatro deportes oficiales del ITC.
+    check (id in ('microfutbol','baloncesto','voleyball','balonmano'))
 );
 
 -- ── Competición ─────────────────────────────────────────────────────────────
 
-create table competiciones (
+create table if not exists competiciones (
     id         text primary key,
     nombre     text not null check (length(trim(nombre)) > 0),
     deporte_id text not null references deportes (id),
@@ -41,7 +43,7 @@ create table competiciones (
 
 -- Jerárquica: la categoría PRIMERA es la división padre de 601, 602…
 -- En otra institución podrían ser sedes, edades o pesos.
-create table divisiones (
+create table if not exists divisiones (
     id             text not null,
     competicion_id text not null references competiciones (id) on delete cascade,
     nombre         text not null check (length(trim(nombre)) > 0),
@@ -51,7 +53,7 @@ create table divisiones (
     check (padre_id is distinct from id)
 );
 
-create table participantes (
+create table if not exists participantes (
     id             text primary key,
     competicion_id text not null references competiciones (id) on delete cascade,
     division_id    text,
@@ -59,22 +61,22 @@ create table participantes (
     foreign key (competicion_id, division_id) references divisiones (competicion_id, id)
 );
 
-create index participantes_por_competicion on participantes (competicion_id);
+create index if not exists participantes_por_competicion on participantes (competicion_id);
 
 -- Antes: la tabla `jugadores`, que repetía categoría, deporte, curso y equipo
 -- como texto en cada fila.
-create table miembros (
+create table if not exists miembros (
     id              text primary key,
     participante_id text not null references participantes (id) on delete cascade,
     nombre          text not null check (length(trim(nombre)) > 0),
     dorsal          integer check (dorsal >= 0)
 );
 
-create index miembros_por_participante on miembros (participante_id);
+create index if not exists miembros_por_participante on miembros (participante_id);
 
 -- ── Fases ───────────────────────────────────────────────────────────────────
 
-create table fases (
+create table if not exists fases (
     id             text not null,
     competicion_id text not null references competiciones (id) on delete cascade,
     tipo           text not null check (tipo in ('grupos', 'eliminatoria')),
@@ -91,7 +93,7 @@ create table fases (
     unique (competicion_id, orden)
 );
 
-create table grupos (
+create table if not exists grupos (
     id             text not null,
     competicion_id text not null,
     fase_id        text not null,
@@ -104,7 +106,7 @@ create table grupos (
 -- La clave única sobre (fase, participante) impone en la base la misma
 -- invariante que `FaseDeGrupos` impone en memoria: nadie está en dos grupos de
 -- la misma fase.
-create table inscripciones_en_grupo (
+create table if not exists inscripciones_en_grupo (
     competicion_id  text not null,
     fase_id         text not null,
     grupo_id        text not null,
@@ -117,7 +119,7 @@ create table inscripciones_en_grupo (
 
 -- ── Enfrentamientos ─────────────────────────────────────────────────────────
 
-create table enfrentamientos (
+create table if not exists enfrentamientos (
     id             text primary key,
     competicion_id text not null,
     fase_id        text not null,
@@ -143,12 +145,12 @@ create table enfrentamientos (
     check (ronda is not null or (local_id is not null and visitante_id is not null))
 );
 
-create index enfrentamientos_por_fase on enfrentamientos (competicion_id, fase_id);
-create unique index enfrentamientos_por_casilla
+create index if not exists enfrentamientos_por_fase on enfrentamientos (competicion_id, fase_id);
+create unique index if not exists enfrentamientos_por_casilla
     on enfrentamientos (competicion_id, fase_id, ronda, slot)
     where ronda is not null;
 
-create table marcadores (
+create table if not exists marcadores (
     enfrentamiento_id text primary key
                       references enfrentamientos (id) on delete cascade,
     -- El total decide el partido: goles en fútbol, sets ganados en voleibol.
@@ -161,3 +163,12 @@ create table marcadores (
 
 -- `logros` no se declara aquí: choca con la tabla del mismo nombre que el
 -- sistema viejo sigue usando. Se crea en `corte.sql`, cuando se retire.
+
+-- ── Semilla del catálogo ────────────────────────────────────────────────────
+-- Los cuatro deportes oficiales existen. No se sobrescribe nombre ni icono.
+insert into deportes (id, nombre, icono) values
+    ('microfutbol', 'Microfútbol', '⚽'),
+    ('baloncesto',  'Baloncesto',  '🏀'),
+    ('voleyball',   'Voleibol',    '🏐'),
+    ('balonmano',   'Balonmano',   '🤾')
+on conflict (id) do nothing;
