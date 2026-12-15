@@ -245,7 +245,8 @@ def main() -> None:
     )
 
     pestañas = ["📊 Tabla", "📅 Calendario", "🏆 Cuadro final", "👥 Equipos"]
-    administra = SERVICIOS.politica.puede(yo, Accion.SORTEAR, competicion.id)
+    deporte_id = competicion.deporte.id
+    administra = SERVICIOS.politica.puede(yo, Accion.SORTEAR, competicion.id, deporte_id)
     # Crear no depende de la competición abierta, así que va en su propia
     # pestaña y no dentro de Administrar: un registrador puede crear la suya y
     # no administra ninguna, de modo que ahí dentro no lo alcanzaba nunca.
@@ -277,7 +278,7 @@ def main() -> None:
             if grupos:
                 vistas.sorteo(SERVICIOS, competicion, grupos, yo)
             vistas.estado_de_competicion(SERVICIOS, competicion, yo)
-            vistas.panel_de_registradores(SERVICIOS, competicion, yo)
+            vistas.panel_de_registradores(SERVICIOS, yo)
     if crea:
         with abiertas["➕ Nueva competición"]:
             vistas.nueva_competicion(SERVICIOS, yo)

@@ -56,8 +56,8 @@ ADMIN = Identidad("admin-1", "admin@itc.edu.co")
 PROFE = Identidad("profe-1", "profe@itc.edu.co")
 MIRON = Identidad("miron-1", "miron@itc.edu.co")
 
-MICRO = "micro"
-VOLEY = "voley"
+MICRO = "microfutbol"
+VOLEY = "voleyball"
 
 
 @dataclass

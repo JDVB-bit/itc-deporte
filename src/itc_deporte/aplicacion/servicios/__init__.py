@@ -7,6 +7,7 @@ escrituras por su cuenta, que es lo que hacía `app.py`.
 Cada servicio recibe sus repositorios por constructor y los conoce solo a través
 de los protocolos de `puertos.py`. Ninguno importa Supabase.
 """
+from __future__ import annotations
 
 from .clasificacion import ServicioDeClasificacion
 from .competiciones import ServicioDeCompeticiones

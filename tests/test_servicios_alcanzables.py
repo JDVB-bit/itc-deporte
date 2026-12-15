@@ -87,3 +87,14 @@ def test_la_interfaz_llama_al_servicio(metodo: str, modulo: str) -> None:
         "pasa los tests y no existe para quien usa la aplicación.\n"
         "Conéctalo desde una vista, o añádelo a EXENTOS con su motivo."
     )
+
+
+def test_exentos_candado():
+    """Candado: EXENTOS debe ser EXACTAMENTE el conjunto permitido.
+    Cualquier adición requiere modificar este test (visible en diff).
+    """
+    assert EXENTOS == {"otorgar_por_usuario", "obtener"}, (
+        f"EXENTOS cambió a {EXENTOS!r}. "
+        "Si se necesita una exención real, añádala aquí y en el conjunto de arriba, "
+        "con su justificación. No amplíes EXENTOS silenciosamente."
+    )

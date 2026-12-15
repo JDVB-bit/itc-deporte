@@ -99,6 +99,13 @@ class ContratoDeCompeticiones:
     def test_eliminar_lo_que_no_existe_no_revienta(self, repositorio):
         repositorio.eliminar("fantasma")
 
+    def test_deporte_de_devuelve_id(self, repositorio):
+        repositorio.guardar(competicion())
+        assert repositorio.deporte_de("c1") == "microfutbol"
+
+    def test_deporte_de_inexistente_es_none(self, repositorio):
+        assert repositorio.deporte_de("fantasma") is None
+
     def test_admite_una_casilla_de_cuadro_totalmente_vacia(self, repositorio):
         """Una ronda del cuadro que aún no conoce a ninguno de los dos lados —
         el estado en que `Bracket.desde_clasificados` deja las rondas
@@ -276,34 +283,36 @@ class ContratoDeConcesiones:
         assert isinstance(repositorio, RepositorioDeConcesiones)
 
     def test_lo_otorgado_se_consulta_por_usuario(self, repositorio, usuario):
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
+        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
         assert len(repositorio.de_usuario(usuario)) == 1
 
-    def test_y_por_competicion(self, repositorio, usuario):
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
-        assert len(repositorio.de_competicion("c1")) == 1
+    def test_y_por_deporte(self, repositorio, usuario):
+        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
+        assert len(repositorio.de_deporte("microfutbol")) == 1
 
     def test_un_usuario_sin_concesiones_da_vacio(self, repositorio, usuario):
         assert repositorio.de_usuario(usuario) == ()
 
     def test_otorgar_dos_veces_no_duplica(self, repositorio, usuario):
         for _ in range(2):
-            repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
+            repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
         assert len(repositorio.de_usuario(usuario)) == 1
 
     def test_conserva_el_rol(self, repositorio, usuario):
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
+        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
         assert repositorio.de_usuario(usuario)[0].rol is Rol.REGISTRADOR
 
-    def test_una_concesion_global_no_lleva_competicion(self, repositorio, usuario):
+    def test_una_concesion_global_no_lleva_deporte(self, repositorio, usuario):
         repositorio.otorgar(Concesion(usuario, Rol.ADMIN))
-        assert repositorio.de_usuario(usuario)[0].competicion_id is None
+        assert repositorio.de_usuario(usuario)[0].deporte_id is None
 
-    def test_revocar_una_competicion_no_toca_las_demas(self, repositorio, usuario):
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c2"))
-        repositorio.revocar(usuario, "c1")
-        assert [c.competicion_id for c in repositorio.de_usuario(usuario)] == ["c2"]
+    def test_revocar_un_deporte_no_toca_los_demas(self, repositorio, usuario):
+        # Un registrador no puede tener dos deportes; usamos dos usuarios
+        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
+        repositorio.otorgar(Concesion("u2", Rol.REGISTRADOR, "baloncesto"))
+        repositorio.revocar(usuario, "microfutbol")
+        assert repositorio.de_usuario(usuario) == ()
+        assert len(repositorio.de_deporte("baloncesto")) == 1
 
     def test_revocar_la_global(self, repositorio, usuario):
         repositorio.otorgar(Concesion(usuario, Rol.ADMIN))
@@ -311,7 +320,7 @@ class ContratoDeConcesiones:
         assert repositorio.de_usuario(usuario) == ()
 
     def test_revocar_lo_que_no_existe_no_revienta(self, repositorio, usuario):
-        repositorio.revocar(usuario, "c1")
+        repositorio.revocar(usuario, "microfutbol")
 
 
 # ── Implementaciones ─────────────────────────────────────────────────────────

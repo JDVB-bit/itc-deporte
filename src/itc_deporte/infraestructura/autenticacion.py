@@ -3,13 +3,12 @@
 Son con las que corre la suite. El adaptador real de Supabase Auth vive en
 `supabase/auth.py` y cumple el mismo contrato.
 """
-
 from __future__ import annotations
 
 from typing import Iterable
 
+from ..aplicacion.errores import OperacionInvalida
 from ..aplicacion.permisos import Concesion, Identidad, Sesion
-from ..domain.identidades import CompeticionId
 
 
 class ConcesionesEnMemoria:
@@ -19,22 +18,36 @@ class ConcesionesEnMemoria:
     def de_usuario(self, usuario_id: str) -> tuple[Concesion, ...]:
         return tuple(c for c in self._concesiones if c.usuario_id == usuario_id)
 
-    def de_competicion(self, competicion_id: CompeticionId) -> tuple[Concesion, ...]:
+    def de_deporte(self, deporte_id: str) -> tuple[Concesion, ...]:
         return tuple(
-            c for c in self._concesiones if c.competicion_id == competicion_id
+            c for c in self._concesiones if c.deporte_id == deporte_id
         )
 
     def otorgar(self, concesion: Concesion) -> None:
-        self.revocar(concesion.usuario_id, concesion.competicion_id)
+        # Regla: un registrador no puede tener dos deportes
+        if concesion.rol.name == "REGISTRADOR" and concesion.deporte_id is not None:
+            existentes = [
+                c for c in self._concesiones
+                if c.usuario_id == concesion.usuario_id
+                and c.rol.name == "REGISTRADOR"
+                and c.deporte_id != concesion.deporte_id
+            ]
+            if existentes:
+                raise OperacionInvalida(
+                    f"El usuario {concesion.usuario_id} ya es registrador de "
+                    f"{existentes[0].deporte_id}; revócalo primero antes de "
+                    f"otorgarle {concesion.deporte_id}."
+                )
+        self.revocar(concesion.usuario_id, concesion.deporte_id)
         self._concesiones.append(concesion)
 
     def revocar(
-        self, usuario_id: str, competicion_id: CompeticionId | None = None
+        self, usuario_id: str, deporte_id: str | None = None
     ) -> None:
         self._concesiones = [
             c
             for c in self._concesiones
-            if not (c.usuario_id == usuario_id and c.competicion_id == competicion_id)
+            if not (c.usuario_id == usuario_id and c.deporte_id == deporte_id)
         ]
 
 

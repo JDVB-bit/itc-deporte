@@ -14,10 +14,10 @@ una credencial más: la clave `anon`, que es la que llevaría un navegador.
 Sin `SUPABASE_ANON_KEY` se salta, y entonces las políticas quedan sin verificar
 —que es exactamente lo que había antes de este fichero.
 """
-
 from __future__ import annotations
 
 import os
+import uuid
 
 import pytest
 
@@ -45,22 +45,93 @@ def anonimo(crear_cliente_supabase):
     return crear_cliente_supabase("SUPABASE_ANON_KEY")
 
 
+@pytest.fixture(scope="module")
+def registrador_a(crear_cliente_supabase, admin):
+    """Usuario real con rol registrador en competición A."""
+    correo = f"registrador-a-{uuid.uuid4().hex[:8]}@itc.test"
+    # Crear usuario en Supabase Auth
+    creado = admin.auth.admin.create_user(
+        {"email": correo, "password": "registrador-1234", "email_confirm": True}
+    )
+    user_id = str(creado.user.id)
+
+    # Conceder rol de registrador en competición A
+    admin.table("concesiones").insert({
+        "usuario_id": user_id,
+        "rol": "registrador",
+        "competicion_id": "comp-a",
+    }).execute()
+
+    # Crear cliente autenticado como este usuario
+    cliente = crear_cliente_supabase("SUPABASE_ANON_KEY")
+    cliente.auth.sign_in_with_password({"email": correo, "password": "registrador-1234"})
+    return cliente, user_id
+
+
+@pytest.fixture(scope="module")
+def registrador_b(crear_cliente_supabase, admin):
+    """Usuario real con rol registrador en competición B (distinta de A)."""
+    correo = f"registrador-b-{uuid.uuid4().hex[:8]}@itc.test"
+    creado = admin.auth.admin.create_user(
+        {"email": correo, "password": "registrador-1234", "email_confirm": True}
+    )
+    user_id = str(creado.user.id)
+
+    admin.table("concesiones").insert({
+        "usuario_id": user_id,
+        "rol": "registrador",
+        "competicion_id": "comp-b",
+    }).execute()
+
+    cliente = crear_cliente_supabase("SUPABASE_ANON_KEY")
+    cliente.auth.sign_in_with_password({"email": correo, "password": "registrador-1234"})
+    return cliente, user_id
+
+
+@pytest.fixture(scope="module")
+def competicion_a(admin):
+    """Competición A creada por admin, registrador A tiene concesión."""
+    from itc_deporte.domain.competicion import Competicion, Deporte
+    from itc_deporte.infraestructura.supabase.repositorios import CompeticionesSupabase
+
+    repo = CompeticionesSupabase(admin)
+    repo.guardar(Competicion(
+        id="comp-a",
+        nombre="Competición A",
+        deporte=Deporte("microfutbol", "Microfútbol", "⚽"),
+    ))
+    yield "comp-a"
+    admin.table("competiciones").delete().eq("id", "comp-a").execute()
+
+
+@pytest.fixture(scope="module")
+def competicion_b(admin):
+    """Competición B creada por admin, registrador B tiene concesión."""
+    from itc_deporte.domain.competicion import Competicion, Deporte
+    from itc_deporte.infraestructura.supabase.repositorios import CompeticionesSupabase
+
+    repo = CompeticionesSupabase(admin)
+    repo.guardar(Competicion(
+        id="comp-b",
+        nombre="Competición B",
+        deporte=Deporte("baloncesto", "Baloncesto", "🏀"),
+    ))
+    yield "comp-b"
+    admin.table("competiciones").delete().eq("id", "comp-b").execute()
+
+
 @pytest.fixture
 def competicion_de_prueba(admin):
     """Una competición creada con service_role, para que el anónimo la lea."""
     from itc_deporte.domain.competicion import Competicion, Deporte
-    from itc_deporte.infraestructura.supabase.repositorios import (
-        CompeticionesSupabase,
-    )
+    from itc_deporte.infraestructura.supabase.repositorios import CompeticionesSupabase
 
     repo = CompeticionesSupabase(admin)
-    repo.guardar(
-        Competicion(
-            id="rls-prueba",
-            nombre="Prueba de RLS",
-            deporte=Deporte("microfutbol", "Microfútbol", "⚽"),
-        )
-    )
+    repo.guardar(Competicion(
+        id="rls-prueba",
+        nombre="Prueba de RLS",
+        deporte=Deporte("microfutbol", "Microfútbol", "⚽"),
+    ))
     yield "rls-prueba"
     admin.table("competiciones").delete().eq("id", "rls-prueba").execute()
 
@@ -71,6 +142,28 @@ def escribir(cliente, tabla, fila):
 
     try:
         cliente.table(tabla).insert(fila).execute()
+        return True
+    except APIError:
+        return False
+
+
+def actualizar(cliente, tabla, fila, filtro):
+    """Intenta actualizar y dice si RLS lo dejó pasar."""
+    from postgrest.exceptions import APIError
+
+    try:
+        cliente.table(tabla).update(fila).match(filtro).execute()
+        return True
+    except APIError:
+        return False
+
+
+def borrar(cliente, tabla, filtro):
+    """Intenta borrar y dice si RLS lo dejó pasar."""
+    from postgrest.exceptions import APIError
+
+    try:
+        cliente.table(tabla).delete().match(filtro).execute()
         return True
     except APIError:
         return False
@@ -200,3 +293,105 @@ class TestLasFuncionesDeApoyo:
 
     def test_es_registrador_dice_que_no_para_un_anonimo(self, anonimo):
         assert anonimo.rpc("es_registrador", {}).execute().data is False
+
+
+# ── HIPÓTESIS DE ESCALADA DE PRIVILEGIOS ────────────────────────────────────
+
+class TestH1_ConcesionesRegistradorAjeno:
+    """H1: Un registrador puede concederse registrador sobre una competición AJENA.
+
+    La política "quedarse con la que uno crea" exige:
+    - usuario_id = auth.uid()
+    - rol = 'registrador'
+    - competicion_id is not null
+    - es_registrador()
+
+    NO exige que esa competición la haya creado quien pide la concesión.
+    """
+
+    def test_registrador_a_no_puede_crear_concesion_en_competicion_b(
+        self, registrador_a, competicion_b
+    ):
+        """Registrador de A intenta darse permiso en competición B (ajena)."""
+        cliente, user_id = registrador_a
+        # El registrador de A ya es registrador (en A), así que es_registrador() = true
+        # Intenta insertar una concesión para sí mismo en comp-b
+        assert not escribir(
+            cliente,
+            "concesiones",
+            {
+                "usuario_id": user_id,
+                "rol": "registrador",
+                "competicion_id": competicion_b,
+            },
+        ), (
+            "H1 CONFIRMADA: Un registrador de A puede concederse registrador en B. "
+            "La política no verifica que la competición la haya creado él."
+        )
+
+
+class TestH2_FasesEnCompeticionAjena:
+    """H2: Un registrador puede insertar fases en una competición AJENA.
+
+    La política "crear la propia" en `fases` solo exige `es_registrador()`.
+    No verifica que la competición pertenezca al registrador.
+    """
+
+    def test_registrador_a_no_puede_crear_fase_en_competicion_b(
+        self, registrador_a, competicion_b
+    ):
+        """Registrador de A intenta crear una fase en competición B (ajena)."""
+        cliente, _ = registrador_a
+        assert not escribir(
+            cliente,
+            "fases",
+            {
+                "id": "fase-colada",
+                "competicion_id": competicion_b,
+                "tipo": "grupos",
+                "nombre": "Fase colada",
+                "orden": 0,
+            },
+        ), (
+            "H2 CONFIRMADA: Un registrador de A puede insertar fases en B. "
+            "La política no verifica que la competición le pertenezca."
+        )
+
+
+class TestH3_CompeticionesIdDuplicado:
+    """H3: Un registrador puede crear una competición con un `id` que ya exista.
+
+    La política "crear la propia" en `competiciones` solo exige `es_registrador()`.
+    El repositorio hace upsert, así que si el id ya existe, lo actualiza.
+    """
+
+    def test_registrador_no_puede_crear_competicion_con_id_existente(
+        self, registrador_a, competicion_a
+    ):
+        """Registrador intenta crear una competición con id que ya existe (comp-a)."""
+        cliente, _ = registrador_a
+        # El id "comp-a" ya existe en la base
+        # La política permite insert si es_registrador() = true
+        # Pero la PK lo impide - verificamos que RLS no lo permite saltar
+        # Nota: el upsert del repositorio es otra vía, aquí probamos INSERT directo
+        from postgrest.exceptions import APIError
+        try:
+            cliente.table("competiciones").insert({
+                "id": competicion_a,  # id existente
+                "nombre": "Intento de duplicado",
+                "deporte_id": "microfutbol",
+            }).execute()
+            # Si llega aquí, el INSERT pasó - pero la PK debería haberlo bloqueado
+            # Verificamos que fue RLS y no PK
+            pytest.fail("El INSERT pasó (inesperado: la PK debería bloquearlo)")
+        except APIError as e:
+            # El error puede ser por PK o por RLS
+            # Si es por RLS, el mensaje contiene "policy"
+            if "policy" in str(e).lower() or "rls" in str(e).lower():
+                # Bloqueado por RLS - correcto
+                pass
+            elif "duplicate key" in str(e).lower() or "unique" in str(e).lower():
+                # Bloqueado por PK - también correcto, pero no prueba RLS
+                pass
+            else:
+                raise

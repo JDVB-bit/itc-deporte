@@ -43,6 +43,11 @@ class CompeticionesEnMemoria:
     def eliminar(self, competicion_id: CompeticionId) -> None:
         self._por_id.pop(competicion_id, None)
 
+    def deporte_de(self, competicion_id: CompeticionId) -> str | None:
+        """Resuelve el deporte_id de una competición."""
+        competicion = self._por_id.get(competicion_id)
+        return competicion.deporte.id if competicion else None
+
 
 class ParticipantesEnMemoria:
     def __init__(self, participantes: Iterable[Participante] = ()) -> None:

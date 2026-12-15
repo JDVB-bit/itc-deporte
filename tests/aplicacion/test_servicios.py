@@ -69,7 +69,7 @@ def repos():
         "concesiones": ConcesionesEnMemoria(
             [
                 Concesion("admin", Rol.ADMIN),
-                Concesion("registrador", Rol.REGISTRADOR, "c1"),
+                Concesion("registrador", Rol.REGISTRADOR, "microfutbol"),
             ]
         ),
         "autenticador": AutenticadorEnMemoria([ADMIN, REGISTRADOR, CURIOSO]),
@@ -197,59 +197,28 @@ class TestCompeticiones:
         assert creada.reglas.puntuacion.puntos(Marcador(3, 2)) == (2, 1)
 
 
-class TestUnRegistradorCreaLaSuya:
-    """Su concesión es por competición, así que la que acaba de crear no estaba
-    en ninguna: sin quedarse con ella, podía dar de alta una competición y no
-    poder inscribir a nadie en ella."""
+class TestUnRegistradorNoCreaCompeticiones:
+    """Adenda 4: el registrador es por deporte, no por competición.
+    Solo el Admin puede crear competiciones."""
 
-    def test_puede_crearla(self, servicios):
+    def test_un_registrador_NO_puede_crear(self, servicios):
+        with pytest.raises(PermisoDenegado, match="crear_competicion"):
+            servicios["competiciones"].crear(
+                REGISTRADOR, competicion_de_prueba("c9", "La del profe")
+            )
+
+    def test_un_admin_SI_puede_crear(self, servicios):
         creada = servicios["competiciones"].crear(
-            REGISTRADOR, competicion_de_prueba("c9", "La del profe")
+            ADMIN, competicion_de_prueba("c9", "La del admin")
         )
         assert creada.id == "c9"
 
-    def test_y_queda_como_registrador_de_ella(self, servicios, repos):
-        servicios["competiciones"].crear(
-            REGISTRADOR, competicion_de_prueba("c9", "La del profe")
-        )
-        concesiones = repos["concesiones"].de_competicion("c9")
-        assert [(c.usuario_id, c.rol) for c in concesiones] == [
-            ("registrador", Rol.REGISTRADOR)
-        ]
-
-    def test_asi_que_puede_inscribir_en_ella(self, servicios):
-        servicios["competiciones"].crear(
-            REGISTRADOR, competicion_de_prueba("c9", "La del profe")
-        )
-        inscrito = servicios["inscripciones"].inscribir(
-            REGISTRADOR, "c9", "p1", "Los Tigres"
-        )
-        assert inscrito.competicion_id == "c9"
-
-    def test_pero_no_sortearla(self, servicios):
-        """Crear no arrastra administrar: eso sigue siendo del admin."""
-        servicios["competiciones"].crear(
-            REGISTRADOR, competicion_de_prueba("c9", "La del profe")
-        )
-        for i in range(1, 5):
-            servicios["inscripciones"].inscribir(REGISTRADOR, "c9", f"p{i}", f"E{i}")
-        with pytest.raises(PermisoDenegado):
-            servicios["sorteo"].sortear(REGISTRADOR, "c9", "c9:0", desde=LUNES)
-
-    def test_ni_cambiarle_el_estado(self, servicios):
-        servicios["competiciones"].crear(
-            REGISTRADOR, competicion_de_prueba("c9", "La del profe")
-        )
-        with pytest.raises(PermisoDenegado):
-            servicios["competiciones"].cambiar_estado(
-                REGISTRADOR, "c9", EstadoCompeticion.EN_CURSO
-            )
-
-    def test_al_admin_no_se_le_otorga_nada(self, servicios, repos):
-        """Su rol ya es global, y una concesión de admin con competición está
-        prohibida por el propio tipo."""
+    def test_al_admin_no_se_le_otorga_concesion(self, servicios, repos):
+        """El admin es global; crear no genera concesión por deporte."""
         servicios["competiciones"].crear(ADMIN, competicion_de_prueba("c9"))
-        assert repos["concesiones"].de_competicion("c9") == ()
+        # No hay método de_competicion; consultamos por usuario
+        admin_concesiones = repos["concesiones"].de_usuario("admin")
+        assert all(c.rol is Rol.ADMIN for c in admin_concesiones)
 
     def test_quien_no_es_registrador_de_nada_no_puede_crear(self, servicios):
         with pytest.raises(PermisoDenegado, match="crear_competicion"):
@@ -259,12 +228,13 @@ class TestUnRegistradorCreaLaSuya:
         with pytest.raises(PermisoDenegado):
             servicios["competiciones"].crear(ANONIMO, competicion_de_prueba())
 
-    def test_si_falla_el_alta_no_deja_concesion_suelta(self, servicios, repos):
-        """Un id repetido corta antes de guardar; la concesión no debe quedar."""
+    def test_si_falla_el_alta_no_deja_estado_inconsistente(self, servicios, repos):
+        """Un id repetido falla antes de guardar; no queda nada a medias."""
         servicios["competiciones"].crear(ADMIN, competicion_de_prueba("c9"))
         with pytest.raises(OperacionInvalida):
-            servicios["competiciones"].crear(REGISTRADOR, competicion_de_prueba("c9"))
-        assert repos["concesiones"].de_competicion("c9") == ()
+            servicios["competiciones"].crear(ADMIN, competicion_de_prueba("c9"))
+        # La competición original sigue existiendo
+        assert len(servicios["competiciones"].listar()) >= 1
 
 
 class TestInscripciones:

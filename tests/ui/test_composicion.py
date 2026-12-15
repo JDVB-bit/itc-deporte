@@ -13,7 +13,8 @@ que salta RLS por completo. Es decir: la «segunda línea de defensa» que
 La suite de contrato tampoco podía verlo: corre a propósito con `service_role`.
 """
 
-from __future__ import annotations
+import sys
+from types import ModuleType
 
 import pytest
 
@@ -67,8 +68,6 @@ class ClienteFalso:
 @pytest.fixture
 def clientes(monkeypatch):
     """Intercepta `create_client` y devuelve los que se hayan creado, en orden."""
-    import supabase
-
     creados: list[ClienteFalso] = []
 
     def crear(url, clave, *_args, **_kwargs):
@@ -76,7 +75,14 @@ def clientes(monkeypatch):
         creados.append(cliente)
         return cliente
 
-    monkeypatch.setattr(supabase, "create_client", crear)
+    class ClientOptions:
+        def __init__(self, **_kwargs):
+            pass
+
+    supabase = ModuleType("supabase")
+    supabase.ClientOptions = ClientOptions
+    supabase.create_client = crear
+    monkeypatch.setitem(sys.modules, "supabase", supabase)
     return creados
 
 

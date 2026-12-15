@@ -1,28 +1,29 @@
 """Quién puede hacer qué.
 
-Tres roles. El Registrador es una **concesión con alcance**, no un rol global:
-se otorga sobre una competición concreta, y fuera de ella su portador es un
-visitante más. El Admin sí es global.
+Tres roles:
+- VISITANTE: solo lectura.
+- REGISTRADOR: vinculado a UN SOLO deporte (microfutbol, baloncesto, voleyball,
+  balonmano). Su alcance son TODAS las competiciones de ese deporte:
+  Intercursos (todas las categorías) e Intercolegiados. Puede: leer; inscribir y
+  retirar equipos; registrar jugadores (miembros); cargar y corregir resultados
+  (fase de grupos y cuadro). NO puede: crear competiciones, sortear,
+  generar/eliminar/intercambiar el cuadro, BORRAR resultados, cambiar el estado,
+  editar fases/reglas/calendario, ni gestionar registradores.
+- ADMINISTRADOR: global, control total.
 
-Esa distinción está impuesta por el tipo, no por convención: `Concesion` rechaza
-un registrador sin competición y un admin con ella.
+Un registrador no puede serlo de dos deportes a la vez. Otorgarle un segundo
+deporte falla con un mensaje claro ("ya es registrador de X; revócalo primero"),
+NO reemplaza en silencio.
 
-La comprobación vive aquí y la invocan los servicios. En el sistema anterior el
-rol solo escondía botones (`app.py:350`, `app.py:414`), así que llegar a la
-función por otro camino —o recargar con otro estado de sesión— saltaba el
-control por completo.
-
-Solo los **comandos** exigen actor. Las consultas no lo piden porque no hay nada
-que restringir: el Visitante puede leerlo todo, y pedir una identidad para
-devolver una tabla pública sería teatro.
+La comprobación vive aquí y la invocan los servicios.
 """
-
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
 
 from ..domain.identidades import CompeticionId
+from ..domain.reglas.catalogo import DEPORTES
 from .errores import ErrorDeAplicacion
 
 
@@ -46,23 +47,26 @@ class Accion(Enum):
     CREAR_COMPETICION = "crear_competicion"
     ADMINISTRAR_COMPETICION = "administrar_competicion"
     GESTIONAR_REGISTRADORES = "gestionar_registradores"
+    GESTIONAR_JUGADORES = "gestionar_jugadores"
+    GENERAR_CUADRO = "generar_cuadro"
 
 
-#: Acciones que un registrador puede ejecutar en las competiciones que le fueron
-#: asignadas. Todo lo demás —sortear, cambiar el estado, repartir permisos— es
-#: del Admin.
+#: Acciones que un registrador puede ejecutar en las competiciones de SU deporte.
+#: Todo lo demás —sortear, cambiar el estado, repartir permisos, crear competiciones,
+#: editar fases/reglas/calendario, borrar resultados, intercambiar cuadro— es del Admin.
 DE_REGISTRADOR = frozenset(
-    {Accion.LEER, Accion.INSCRIBIR_PARTICIPANTE, Accion.REGISTRAR_RESULTADO}
+    {
+        Accion.LEER,
+        Accion.INSCRIBIR_PARTICIPANTE,
+        Accion.REGISTRAR_RESULTADO,
+        Accion.GESTIONAR_JUGADORES,
+        Accion.GENERAR_CUADRO,
+    }
 )
 
-#: Lo que un registrador puede hacer **sin** estar dentro de una competición.
-#:
-#: Crear la suya. Va aparte porque su concesión es *por competición*, así que
-#: preguntar por sus roles sin ámbito no encuentra ninguna y la acción quedaba
-#: fuera de su alcance por construcción. Quien la crea queda como registrador de
-#: ella —lo hace `ServicioDeCompeticiones.crear`—, y ahí se acaba: sortearla y
-#: cambiarle el estado siguen siendo del Admin.
-DE_REGISTRADOR_SIN_AMBITO = frozenset({Accion.CREAR_COMPETICION})
+#: Un registrador no puede hacer nada sin estar dentro de su deporte.
+#: Crear competiciones es solo del Admin.
+DE_REGISTRADOR_SIN_AMBITO = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,31 +108,39 @@ class Sesion:
 
 @dataclass(frozen=True, slots=True)
 class Concesion:
-    """`competicion_id` en `None` significa alcance global."""
+    """`deporte_id` en `None` significa alcance global (solo Admin)."""
 
     usuario_id: str
     rol: Rol
-    competicion_id: CompeticionId | None = None
+    deporte_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.usuario_id:
             raise ErrorDeAplicacion("Una concesión necesita un usuario.")
-        if self.rol is Rol.REGISTRADOR and self.competicion_id is None:
+        if self.rol is Rol.REGISTRADOR and self.deporte_id is None:
             raise ErrorDeAplicacion(
-                "El registrador es una concesión por competición, no un rol global."
+                "El registrador es una concesión por deporte, no un rol global."
             )
-        if self.rol is Rol.ADMIN and self.competicion_id is not None:
+        if self.rol is Rol.ADMIN and self.deporte_id is not None:
             raise ErrorDeAplicacion(
-                "El rol de administrador es global: no se otorga por competición."
+                "El rol de administrador es global: no se otorga por deporte."
             )
         if self.rol is Rol.VISITANTE:
             raise ErrorDeAplicacion(
                 "Visitante es lo que se es sin concesión alguna; no se otorga."
             )
+        # Validar que el deporte_id pertenezca al catálogo oficial
+        if self.deporte_id is not None:
+            if self.deporte_id not in DEPORTES:
+                permitidos = ", ".join(sorted(DEPORTES.keys()))
+                raise ErrorDeAplicacion(
+                    f"Deporte {self.deporte_id!r} no está en el catálogo oficial. "
+                    f"Permitidos: {permitidos}."
+                )
 
     @property
     def es_global(self) -> bool:
-        return self.competicion_id is None
+        return self.deporte_id is None
 
 
 class Politica:
@@ -137,33 +149,11 @@ class Politica:
     def __init__(self, concesiones) -> None:
         self._concesiones = concesiones
 
-    def roles_de(
-        self, identidad: Identidad, competicion_id: CompeticionId | None = None
-    ) -> frozenset[Rol]:
-        """Roles efectivos de la identidad en el ámbito indicado.
-
-        A quien no se ha identificado no se le preguntan sus concesiones: no
-        puede tener ninguna, y `ANONIMO` no lleva un id de usuario de verdad.
-        Preguntarlo tumbó la aplicación en producción —`usuario_id` es `uuid`
-        en la base y Postgres rechaza `'anonimo'`—, y el fallo solo aparecía
-        con la base vacía, que es cuando un visitante llega a este camino.
-        """
-        if identidad is ANONIMO:
-            return frozenset({Rol.VISITANTE})
-        otorgados = {
-            concesion.rol
-            for concesion in self._concesiones.de_usuario(identidad.usuario_id)
-            if concesion.es_global or concesion.competicion_id == competicion_id
-        }
-        return frozenset(otorgados | {Rol.VISITANTE})
-
     def es_registrador_en_alguna(self, identidad: Identidad) -> bool:
-        """Si tiene concesión de registrador en alguna competición, la que sea.
+        """Si tiene concesión de registrador en algún deporte, el que sea.
 
-        `roles_de` no sirve para esto: filtra por ámbito, y la concesión de un
-        registrador siempre lleva competición, así que preguntando sin ámbito
-        nunca aparece. A quien no se ha identificado no se le pregunta, por lo
-        mismo que en `roles_de`.
+        Se usa en la UI para mostrar el rol genérico 'Registrador' cuando
+        no hay competición específica seleccionada.
         """
         if identidad is ANONIMO:
             return False
@@ -172,21 +162,77 @@ class Politica:
             for concesion in self._concesiones.de_usuario(identidad.usuario_id)
         )
 
+    def roles_de(
+        self, identidad: Identidad, deporte_id: str | None = None
+    ) -> frozenset[Rol]:
+        """Roles efectivos de la identidad en el deporte indicado.
+
+        Para REGISTRADOR, se comprueba si la identidad tiene concesión de
+        registrador en ese deporte.
+        """
+        if identidad is ANONIMO:
+            return frozenset({Rol.VISITANTE})
+
+        # Obtener todas las concesiones del usuario
+        concesiones_usuario = self._concesiones.de_usuario(identidad.usuario_id)
+
+        roles = {Rol.VISITANTE}
+        for concesion in concesiones_usuario:
+            if concesion.rol is Rol.ADMIN:
+                roles.add(Rol.ADMIN)
+            elif concesion.rol is Rol.REGISTRADOR:
+                if deporte_id is not None:
+                    # Con deporte específico: solo tiene rol si es de ese deporte
+                    if concesion.deporte_id == deporte_id:
+                        roles.add(Rol.REGISTRADOR)
+                # Sin deporte específico: NO se añade REGISTRADOR
+                # (se usa para UI genérica donde no se sabe el deporte)
+        return frozenset(roles)
+
     def puede(
         self,
         identidad: Identidad,
         accion: Accion,
         competicion_id: CompeticionId | None = None,
+        deporte_id: str | None = None,
     ) -> bool:
-        roles = self.roles_de(identidad, competicion_id)
-        if Rol.ADMIN in roles:
+        """Verifica permiso con deporte conocido (evita N+1)."""
+        if identidad is ANONIMO:
+            return accion is Accion.LEER
+
+        # Admin global
+        if any(c.rol is Rol.ADMIN and c.es_global for c in self._concesiones.de_usuario(identidad.usuario_id)):
             return True
-        if Rol.REGISTRADOR in roles and accion in DE_REGISTRADOR:
+
+        # Registro de deportes del usuario
+        deportes_registrador = {
+            c.deporte_id
+            for c in self._concesiones.de_usuario(identidad.usuario_id)
+            if c.rol is Rol.REGISTRADOR and c.deporte_id is not None
+        }
+
+        if not deportes_registrador:
+            return accion is Accion.LEER
+
+        # Si no hay competicion_id ni deporte_id, solo puede LEER
+        if competicion_id is None and deporte_id is None:
+            return accion is Accion.LEER
+
+        # Resolver deporte si solo tenemos competicion_id
+        if deporte_id is None and competicion_id is not None:
+            # Necesitamos consultar el repositorio; esto debería ser inyectado
+            # Por ahora, si no tenemos deporte_id, denegamos (seguridad)
+            return False
+
+        # Verificar que el usuario es registrador de ese deporte
+        if deporte_id not in deportes_registrador:
+            return False
+
+        # Admin global ya verificado arriba
+        # Registro en su deporte
+        if accion in DE_REGISTRADOR:
             return True
-        if accion in DE_REGISTRADOR_SIN_AMBITO and self.es_registrador_en_alguna(
-            identidad
-        ):
-            return True
+
         return accion is Accion.LEER
 
     def exigir(
@@ -194,13 +240,16 @@ class Politica:
         identidad: Identidad,
         accion: Accion,
         competicion_id: CompeticionId | None = None,
+        deporte_id: str | None = None,
     ) -> None:
         """Lanza `PermisoDenegado` si la identidad no puede."""
-        if self.puede(identidad, accion, competicion_id):
+        if self.puede(identidad, accion, competicion_id, deporte_id):
             return
-        ambito = (
-            f" en la competición {competicion_id!r}" if competicion_id else ""
-        )
+        ambito = ""
+        if deporte_id:
+            ambito = f" en el deporte {deporte_id!r}"
+        elif competicion_id:
+            ambito = f" en la competición {competicion_id!r}"
         raise PermisoDenegado(
             f"{identidad.usuario_id!r} no puede {accion.value}{ambito}."
         )

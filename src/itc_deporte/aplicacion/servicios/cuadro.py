@@ -5,7 +5,6 @@ la misma tabla que el resto de partidos en lugar de en una tabla `llaves`
 aparte. La propagación ocurre en memoria —el motor devuelve el cuadro entero ya
 resuelto— y se persiste de una vez, en lugar de con un UPDATE por casilla.
 """
-
 from __future__ import annotations
 
 from ...domain.enfrentamiento import Enfrentamiento, Marcador
@@ -13,7 +12,8 @@ from ...domain.identidades import CompeticionId, FaseId
 from ...domain.competicion import FaseEliminatoria
 from ...domain.motor.bracket import Bracket, SlotDeBracket
 from ..errores import NoEncontrado, OperacionInvalida
-from ..permisos import Accion, Identidad, Politica
+from ..permisos import PermisoDenegado
+from ..permisos import Accion, Identidad, Politica, Rol
 from ..puertos import RepositorioDeCompeticiones, RepositorioDeEnfrentamientos
 from .clasificacion import ServicioDeClasificacion
 
@@ -31,6 +31,10 @@ class ServicioDeCuadroFinal:
         self._clasificacion = clasificacion
         self._politica = politica
 
+    def _deporte_de(self, competicion_id: CompeticionId) -> str:
+        """Resuelve el deporte_id de una competición."""
+        return self._competiciones.deporte_de(competicion_id)
+
     def generar(
         self,
         actor: Identidad,
@@ -38,8 +42,15 @@ class ServicioDeCuadroFinal:
         fase_id: FaseId,
         desde_fase: FaseId,
     ) -> Bracket:
-        """Arma el cuadro con los mejores clasificados de `desde_fase`."""
-        self._politica.exigir(actor, Accion.SORTEAR, competicion_id)
+        """Arma el cuadro con los mejores clasificados de `desde_fase`.
+
+        El registrador de su deporte puede generar el cuadro (Adenda 4B).
+        El admin siempre puede.
+        Si el cuadro ya existe, solo el admin puede regenerar; al registrador
+        se le rechaza con un mensaje claro.
+        """
+        deporte_id = self._deporte_de(competicion_id)
+        self._politica.exigir(actor, Accion.GENERAR_CUADRO, competicion_id, deporte_id)
         fase = self._eliminatoria(competicion_id, fase_id)
         tabla = self._clasificacion.de_fase(competicion_id, desde_fase)
         clasificados = [fila.participante_id for fila in tabla[: fase.cupos]]
@@ -48,6 +59,18 @@ class ServicioDeCuadroFinal:
                 f"Hacen falta al menos 2 clasificados para el cuadro, hay "
                 f"{len(clasificados)}."
             )
+        # Verificar si ya existe cuadro en esta fase
+        try:
+            self.actual(competicion_id, fase_id)
+            # Si llegamos aquí, el cuadro ya existe
+            # Solo el admin puede regenerar
+            if not any(c.rol is Rol.ADMIN and c.es_global for c in self._politica._concesiones.de_usuario(actor.usuario_id)):
+                raise PermisoDenegado(
+                    "El cuadro ya existe; solo el administrador puede rehacerlo"
+                )
+        except NoEncontrado:
+            # No existe cuadro, se puede crear
+            pass
         bracket = Bracket.desde_clasificados(clasificados)
         self._persistir(competicion_id, fase_id, bracket)
         return bracket
@@ -70,8 +93,9 @@ class ServicioDeCuadroFinal:
         marcador: Marcador,
     ) -> Bracket:
         """Carga un resultado y persiste el cuadro ya propagado."""
+        deporte_id = self._deporte_de(competicion_id)
         self._politica.exigir(
-            actor, Accion.REGISTRAR_RESULTADO, competicion_id
+            actor, Accion.REGISTRAR_RESULTADO, competicion_id, deporte_id
         )
         # Por el mismo motivo que en `ServicioDeResultados`: un marcador que la
         # puntuación no admite entraba y reventaba después al calcular la tabla.
@@ -135,7 +159,8 @@ class ServicioDeCuadroFinal:
 
     def _eliminatoria(
         self, competicion_id: CompeticionId, fase_id: FaseId
-    ) -> FaseEliminatoria:
+    ) -> "FaseEliminatoria":
+        from ...domain.competicion import FaseEliminatoria
         competicion = self._competiciones.obtener(competicion_id)
         if competicion is None:
             raise NoEncontrado(f"No existe la competición {competicion_id!r}.")
@@ -145,7 +170,7 @@ class ServicioDeCuadroFinal:
         return fase
 
     def _persistir(
-        self, competicion_id: CompeticionId, fase_id: FaseId, bracket: Bracket
+        self, competicion_id: CompeticionId, fase_id: FaseId, bracket: "Bracket"
     ) -> None:
         partidos = [
             _a_enfrentamiento(competicion_id, fase_id, casilla)
@@ -157,8 +182,10 @@ class ServicioDeCuadroFinal:
 
 
 def _a_enfrentamiento(
-    competicion_id: CompeticionId, fase_id: FaseId, casilla: SlotDeBracket
-) -> Enfrentamiento:
+    competicion_id: CompeticionId, fase_id: FaseId, casilla: "SlotDeBracket"
+) -> "Enfrentamiento":
+    from ...domain.enfrentamiento import Enfrentamiento
+    from ...domain.motor.bracket import SlotDeBracket
     partido = Enfrentamiento(
         id=f"{fase_id}:r{casilla.ronda}:{casilla.posicion}",
         local=casilla.local,
@@ -171,8 +198,9 @@ def _a_enfrentamiento(
     return partido.finalizar(casilla.marcador) if casilla.marcador else partido
 
 
-def _reconstruir(partidos: tuple[Enfrentamiento, ...]) -> Bracket:
-    por_ronda: dict[int, list[Enfrentamiento]] = {}
+def _reconstruir(partidos: tuple["Enfrentamiento", ...]) -> "Bracket":
+    from ...domain.motor.bracket import Bracket, SlotDeBracket
+    por_ronda: dict[int, list["Enfrentamiento"]] = {}
     for partido in partidos:
         por_ronda.setdefault(partido.ronda, []).append(partido)
     rondas = tuple(

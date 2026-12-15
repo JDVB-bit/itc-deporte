@@ -38,7 +38,7 @@ def mundo():
     repos = (
         CompeticionesEnMemoria(), ParticipantesEnMemoria(), EnfrentamientosEnMemoria(),
         ConcesionesEnMemoria(
-            [Concesion("admin", Rol.ADMIN), Concesion("profe", Rol.REGISTRADOR, "c1")]
+            [Concesion("admin", Rol.ADMIN), Concesion("profe", Rol.REGISTRADOR, "microfutbol")]
         ),
     )
     servicios = ensamblar(repos, AutenticadorEnMemoria([ADMIN, PROFE, CURIOSO]))
