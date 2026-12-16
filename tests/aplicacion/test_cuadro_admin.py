@@ -38,14 +38,14 @@ def mundo():
     repos = (
         CompeticionesEnMemoria(), ParticipantesEnMemoria(), EnfrentamientosEnMemoria(),
         ConcesionesEnMemoria(
-            [Concesion("admin", Rol.ADMIN), Concesion("profe", Rol.REGISTRADOR, "c1")]
+            [Concesion("admin", Rol.ADMIN), Concesion("profe", Rol.REGISTRADOR, "microfutbol")]
         ),
     )
     servicios = ensamblar(repos, AutenticadorEnMemoria([ADMIN, PROFE, CURIOSO]))
     servicios.competiciones.crear(
         ADMIN,
         Competicion(
-            id="c1", nombre="Prueba", deporte=Deporte("micro", "Micro", "⚽"),
+            id="c1", nombre="Prueba", deporte=Deporte("microfutbol", "Microfútbol", "⚽"),
             fases=(
                 FaseDeGrupos("c1:0", "Grupos", 0, config_fixture=ConfigFixture()),
                 FaseEliminatoria("c1:1", "Cuadro", 1, fixture="eliminacion_directa", cupos=8),

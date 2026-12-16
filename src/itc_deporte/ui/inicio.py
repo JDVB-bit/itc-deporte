@@ -132,7 +132,7 @@ class DeporteDeLaEscuela:
 
 DEPORTES = (
     DeporteDeLaEscuela(
-        "Microfútbol", "futbol",
+        "Microfútbol", "microfutbol",
         "El clásico del patio: espacios cortos, toque rápido y gol en cada jugada.",
         "Puntúa 3 / 1 / 0",
     ),
@@ -142,7 +142,7 @@ DEPORTES = (
         "Puntúa 3 / 1 / 0",
     ),
     DeporteDeLaEscuela(
-        "Voleyball", "voleibol",
+        "Voleibol", "voleyball",
         "Se juega por sets: un 3-2 reparte puntos a los dos equipos.",
         "Puntúa por sets",
     ),
@@ -154,7 +154,7 @@ DEPORTES = (
 )
 
 _FIGURAS = {
-    "futbol": (
+    "microfutbol": (
         '<circle cx="32" cy="32" r="28"/>'
         '<polygon points="32,21 42,28 38,40 26,40 22,28" fill="currentColor"/>'
         '<path d="M32 21V4M42 28l15-6M38 40l9 13M26 40l-9 13M22 28L7 22"/>'
@@ -164,7 +164,7 @@ _FIGURAS = {
         '<path d="M4 32h56M32 4v56"/>'
         '<path d="M12 11c9 9 9 33 0 42M52 11c-9 9-9 33 0 42"/>'
     ),
-    "voleibol": (
+    "voleyball": (
         '<circle cx="32" cy="32" r="28"/>'
         '<g id="a"><path d="M32 4C27 18 34 31 59 38"/></g>'
         '<use href="#a" transform="rotate(120 32 32)"/>'
@@ -409,7 +409,7 @@ def _hero() -> str:
         else ""
     )
     logo = _logo()
-    imagen = f'<img src="{logo}" alt="Logo de ITC Deportes">' if logo else _figura("futbol", "in-bola")
+    imagen = f'<img src="{logo}" alt="Logo de ITC Deportes">' if logo else _figura("microfutbol", "in-bola")
     return (
         f'<section class="in-hero"{fondo}>'
         f"{_cancha()}"

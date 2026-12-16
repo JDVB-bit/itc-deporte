@@ -1,0 +1,117 @@
+name: Reporte diario de commits
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reporte-diario
+  cancel-in-progress: false
+
+jobs:
+  generar-reporte:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar historial completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generar reporte del día anterior
+        shell: bash
+        run: |
+          python - <<'PY'
+          from datetime import datetime, time, timedelta, timezone
+          from pathlib import Path
+          import subprocess
+          from zoneinfo import ZoneInfo
+
+          report_timezone = ZoneInfo("America/Bogota")
+          report_date = datetime.now(report_timezone).date() - timedelta(days=1)
+          day_start = datetime.combine(report_date, time.min, report_timezone)
+          day_end = day_start + timedelta(days=1)
+          since = (day_start.astimezone(timezone.utc) - timedelta(seconds=1)).isoformat()
+          until = (day_end.astimezone(timezone.utc) + timedelta(seconds=1)).isoformat()
+
+          log = subprocess.check_output(
+              [
+                  "git", "log",
+                  f"--since-as-filter={since}",
+                  f"--until={until}",
+                  "--format=%H%x00%an%x00%cI%x00%s",
+              ],
+              text=True,
+          )
+
+          commits = []
+          for record in log.splitlines():
+              fields = record.split("\0", 3)
+              if len(fields) != 4:
+                  continue
+
+              commit_hash, author, committed_at, subject = fields
+              local_commit_time = datetime.fromisoformat(committed_at).astimezone(report_timezone)
+              if local_commit_time.date() != report_date:
+                  continue
+
+              changed_files = subprocess.check_output(
+                  [
+                      "git", "diff-tree", "--no-commit-id", "--name-only",
+                      "--first-parent", "-r", "-z", commit_hash,
+                  ],
+                  text=True,
+              ).split("\0")
+              changed_files = sorted(path for path in changed_files if path)
+              commits.append((local_commit_time, commit_hash, author, subject, changed_files))
+
+          commits.sort(key=lambda commit: (commit[0], commit[1]))
+          section = [f"## {report_date.isoformat()}", ""]
+          if not commits:
+              section.extend(["No hubo commits ese día.", ""])
+          else:
+              for committed_at, commit_hash, author, subject, changed_files in commits:
+                  section.extend(
+                      [
+                          f"### `{commit_hash[:7]}` — {subject}",
+                          f"- **Autor:** {author}",
+                          f"- **Fecha del commit:** {committed_at:%Y-%m-%d %H:%M:%S %Z}",
+                          f"- **Archivos modificados ({len(changed_files)}):**",
+                      ]
+                  )
+                  if changed_files:
+                      for path in changed_files:
+                          escaped_path = path.replace("`", "\\`")
+                          section.append(f"  - `{escaped_path}`")
+                  else:
+                      section.append("  - Sin archivos modificados (por ejemplo, un merge sin cambios).")
+                  section.append("")
+
+          report_path = Path("reporte-diario.md")
+          existing_report = report_path.read_text(encoding="utf-8") if report_path.exists() else ""
+          heading = f"## {report_date.isoformat()}"
+          if heading in existing_report.splitlines():
+              print(f"El reporte para {report_date.isoformat()} ya existe; no se duplicará.")
+          else:
+              if not existing_report:
+                  existing_report = "# Reporte diario de commits\n\n"
+              elif not existing_report.endswith("\n"):
+                  existing_report += "\n"
+              report_path.write_text(existing_report + "\n".join(section), encoding="utf-8")
+              print(f"Reporte generado para {report_date.isoformat()} ({len(commits)} commits).")
+          PY
+
+      - name: Guardar el reporte en el repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reporte-diario.md
+          if git diff --cached --quiet; then
+            echo "No hay cambios que guardar."
+          else
+            git commit -m "docs: actualizar reporte diario de commits"
+            git push
+          fi

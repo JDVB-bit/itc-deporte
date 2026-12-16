@@ -206,9 +206,7 @@ class TestAcceso:
 
 
 class TestElPapelQueSeAnuncia:
-    """La barra decía «Registrador» a todo el que no fuera admin, incluido
-    quien no tiene ninguna concesión: `roles_de` sin competición no ve las de
-    registrador, que son por competición."""
+    """La barra identifica el rol y el deporte de la concesión."""
 
     def _caption(self, app) -> str:
         return " ".join(c.value for c in app.sidebar.caption)
@@ -216,8 +214,8 @@ class TestElPapelQueSeAnuncia:
     def test_al_administrador_lo_llama_administrador(self, liga):
         assert "Administrador" in self._caption(abrir(como=muestra.ADMIN))
 
-    def test_al_registrador_registrador(self, liga):
-        assert "Registrador" in self._caption(abrir(como=muestra.PROFE))
+    def test_al_registrador_lo_llama_por_su_deporte(self, liga):
+        assert "Registrador de Microfútbol" in self._caption(abrir(como=muestra.PROFE))
 
     def test_a_quien_no_tiene_concesiones_no_lo_asciende(self, liga):
         texto = self._caption(abrir(como=muestra.MIRON))

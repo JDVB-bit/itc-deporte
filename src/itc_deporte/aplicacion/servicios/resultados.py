@@ -5,7 +5,6 @@ guardarlo. Antes no se contrastaba con nada, y un 2-2 en una competición por
 sets entraba sin queja para reventar después en la pestaña de la tabla, con el
 dato ya dentro.
 """
-
 from __future__ import annotations
 
 from ...domain.competicion import Competicion
@@ -27,6 +26,10 @@ class ServicioDeResultados:
         self._competiciones = competiciones
         self._politica = politica
 
+    def _deporte_de(self, competicion_id: str) -> str:
+        """Resuelve el deporte_id de una competición."""
+        return self._competiciones.deporte_de(competicion_id)
+
     def registrar(
         self,
         actor: Identidad,
@@ -43,8 +46,9 @@ class ServicioDeResultados:
         partido = self._enfrentamientos.obtener(enfrentamiento_id)
         if partido is None:
             raise NoEncontrado(f"No existe el enfrentamiento {enfrentamiento_id!r}.")
+        deporte_id = self._deporte_de(partido.competicion_id)
         self._politica.exigir(
-            actor, Accion.REGISTRAR_RESULTADO, partido.competicion_id
+            actor, Accion.REGISTRAR_RESULTADO, partido.competicion_id, deporte_id
         )
         self._competicion(partido.competicion_id).reglas.exigir_que_admita(marcador)
         cerrado = partido.finalizar(marcador)

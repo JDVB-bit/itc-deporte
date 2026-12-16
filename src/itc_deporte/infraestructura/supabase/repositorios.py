@@ -87,9 +87,9 @@ class CompeticionesSupabase(_Base):
         return self._componer(filas)
 
     def guardar(self, competicion: Competicion) -> None:
-        self._ejecutar(self._db.table("deportes").upsert(
-            m.deporte_a_fila(competicion.deporte), on_conflict="id"
-        ))
+        # El catálogo de deportes es estático y se gestiona por migraciones.
+        # No se debe escribir en `deportes` al guardar una competición:
+        # el deporte ya está validado en la capa de aplicación y existe en la BD.
         self._ejecutar(self._db.table("competiciones").upsert(
             m.competicion_a_fila(competicion), on_conflict="id"
         ))
@@ -102,6 +102,17 @@ class CompeticionesSupabase(_Base):
 
     def eliminar(self, competicion_id: CompeticionId) -> None:
         self._ejecutar(self._db.table("competiciones").delete().eq("id", competicion_id))
+
+    def deporte_de(self, competicion_id: CompeticionId) -> str | None:
+        """Consulta ligera: solo el deporte_id de una competición."""
+        fila = self._una(
+            self._ejecutar(
+                self._db.table("competiciones")
+                .select("deporte_id")
+                .eq("id", competicion_id)
+            )
+        )
+        return fila["deporte_id"] if fila else None
 
     def _componer(self, filas: list[dict]) -> tuple[Competicion, ...]:
         """Compone el lote entero con dos consultas, sean una o veinte filas."""
@@ -365,34 +376,52 @@ class ConcesionesSupabase(_Base):
         )
         return tuple(_concesion_desde_fila(f) for f in filas)
 
-    def de_competicion(self, competicion_id: CompeticionId) -> tuple[Concesion, ...]:
+    def de_deporte(self, deporte_id: str) -> tuple[Concesion, ...]:
         filas = self._filas(
             self._ejecutar(
                 self._db.table("concesiones")
                 .select("*")
-                .eq("competicion_id", competicion_id)
+                .eq("deporte_id", deporte_id)
             )
         )
         return tuple(_concesion_desde_fila(f) for f in filas)
 
     def otorgar(self, concesion: Concesion) -> None:
+        # Regla de negocio: un registrador no puede tener dos deportes
+        # (se valida también en BD con índice único parcial)
+        if concesion.rol.value == "registrador" and concesion.deporte_id is not None:
+            existentes = self._filas(
+                self._ejecutar(
+                    self._db.table("concesiones")
+                    .select("deporte_id")
+                    .eq("usuario_id", concesion.usuario_id)
+                    .eq("rol", "registrador")
+                )
+            )
+            for e in existentes:
+                if e["deporte_id"] != concesion.deporte_id:
+                    raise ValueError(
+                        f"El usuario {concesion.usuario_id} ya es registrador de "
+                        f"{e['deporte_id']}; revócalo primero antes de "
+                        f"otorgarle {concesion.deporte_id}."
+                    )
         self._ejecutar(self._db.table("concesiones").upsert(
             {
                 "usuario_id": concesion.usuario_id,
-                "competicion_id": concesion.competicion_id,
+                "deporte_id": concesion.deporte_id,
                 "rol": concesion.rol.value,
             },
-            on_conflict="usuario_id,competicion_id",
+            on_conflict="usuario_id,deporte_id",
         ))
 
     def revocar(
-        self, usuario_id: str, competicion_id: CompeticionId | None = None
+        self, usuario_id: str, deporte_id: str | None = None
     ) -> None:
         consulta = self._db.table("concesiones").delete().eq("usuario_id", usuario_id)
-        if competicion_id is None:
-            consulta = consulta.is_("competicion_id", "null")
+        if deporte_id is None:
+            consulta = consulta.is_("deporte_id", "null")
         else:
-            consulta = consulta.eq("competicion_id", competicion_id)
+            consulta = consulta.eq("deporte_id", deporte_id)
         self._ejecutar(consulta)
 
 
@@ -408,5 +437,5 @@ def _concesion_desde_fila(fila: dict) -> Concesion:
     return Concesion(
         usuario_id=str(fila["usuario_id"]),
         rol=Rol(fila["rol"]),
-        competicion_id=fila.get("competicion_id"),
+        deporte_id=fila.get("deporte_id"),
     )

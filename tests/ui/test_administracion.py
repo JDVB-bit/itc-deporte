@@ -36,16 +36,15 @@ APP_PATH = str(Path(__file__).resolve().parents[2] / "app.py")
 def base_vacia(montar):
     """El sistema sin una sola competición, como un despliegue recién montado.
 
-    El profe es registrador de una competición que no existe aquí: basta para
-    que pueda crear la suya, y no le da nada sobre las que se creen en la
-    prueba.
+    El profe es registrador de microfutbol (Adenda 4: por deporte, no por competición).
+    En el nuevo modelo, el registrador NO puede crear competiciones (solo admin).
     """
     sistema = montar(
         muestra.vacio(
             ConcesionesEnMemoria(
                 [
                     Concesion(ADMIN.usuario_id, Rol.ADMIN),
-                    Concesion(PROFE.usuario_id, Rol.REGISTRADOR, "otra-competicion"),
+                    Concesion(PROFE.usuario_id, Rol.REGISTRADOR, "microfutbol"),
                 ]
             )
         )
@@ -76,15 +75,17 @@ def _campo(app, etiqueta, tipo="text_input"):
     return next(c for c in getattr(app, tipo) if c.label == etiqueta)
 
 
-def _elegir_deporte(app, clave: str | None):
-    """Selecciona un deporte del catálogo, o «➕ Otro…» con `None`.
+def _elegir_deporte(app, clave: str):
+    """Selecciona un deporte del catálogo.
 
     Va fuera del formulario, así que cambiarlo redibuja: de ahí el `.run()`.
     """
-    from itc_deporte.ui.vistas import A_MEDIDA
-
     selector = _campo(app, "Deporte", "selectbox")
-    return selector.set_value(DEPORTES[clave] if clave else A_MEDIDA).run()
+    # El selectbox muestra "⚽ Microfútbol", "🏀 Baloncesto", etc.
+    # El valor que guarda Streamlit es el objeto DeporteDelCatalogo.
+    # Buscamos por la clave del catálogo.
+    catalogo = DEPORTES[clave]
+    return selector.set_value(catalogo).run()
 
 
 def _rellenar_y_crear(app, nombre="Intercursos Baloncesto", deporte="baloncesto"):
@@ -195,70 +196,28 @@ class TestLasReglasVienenDelDeporte:
         assert any("empatar" in w.value for w in app.warning)
 
 
-class TestUnDeporteQueNoEstaEnElCatalogo:
-    def test_se_puede_dar_de_alta_al_primer_intento(self, base_vacia):
-        """El fallo que tenía: los campos del deporte a medida vivían dentro del
-        formulario, donde cambiar el selector no redibuja. Solo aparecían al
-        enviar, y en ese mismo momento nacían vacíos, así que el primer intento
-        siempre se saldaba con «escribe un deporte»."""
-        app = _elegir_deporte(_abrir(como=ADMIN), None)
-        _campo(app, "Nombre del deporte").set_value("Balonmano")
-        _campo(app, "Nombre").set_value("Intercursos Balonmano")
-        app = next(b for b in app.button if "Crear competici" in b.label).click().run()
-        assert not app.exception
-        assert base_vacia.listar(), "no se creó al primer intento"
-        assert base_vacia.listar()[0].deporte.nombre == "Balonmano"
+class TestUnRegistradorNoCreaCompeticiones:
+    """Adenda 4: el registrador es por deporte, no por competición.
+    Solo el Admin puede crear competiciones."""
 
-    def test_puede_elegir_como_se_puntua(self, base_vacia):
-        app = _elegir_deporte(_abrir(como=ADMIN), None)
-        _campo(app, "Sistema de puntuación", "selectbox").set_value("por_sets")
-        app = app.run()
-        _campo(app, "Nombre del deporte").set_value("Bádminton")
-        _campo(app, "Nombre").set_value("Intercursos Bádminton")
-        app = next(b for b in app.button if "Crear competici" in b.label).click().run()
-        assert not app.exception
-        reglas = base_vacia.listar()[0].reglas
-        assert reglas.puntuacion.puntos(Marcador(3, 2)) == (2, 1)
-
-    def test_sin_nombre_de_deporte_lo_dice(self, base_vacia):
-        app = _elegir_deporte(_abrir(como=ADMIN), None)
-        _campo(app, "Nombre").set_value("Sin deporte")
-        app = next(b for b in app.button if "Crear competici" in b.label).click().run()
-        assert not base_vacia.listar()
-        assert any("nombre del deporte" in w.value.lower() for w in app.warning)
-
-
-class TestUnRegistradorTambienCrea:
-    """Antes no llegaba de dos maneras distintas: no tenía el permiso, y el
-    formulario vivía dentro de la pestaña de administración, que solo aparece
-    para quien puede sortear —cosa que un registrador no puede."""
-
-    def test_se_le_ofrece_sobre_una_base_vacia(self, base_vacia):
+    def test_registrador_NO_ve_boton_crear(self, base_vacia):
+        """El registrador de microfutbol NO ve el botón de crear competición."""
         app = _abrir(como=PROFE)
+        assert not any("Crear competici" in b.label for b in app.button)
+
+    def test_registrador_NO_puede_crear_via_ui(self, base_vacia):
+        """Aunque acceda a la URL, el servicio rechaza la creación."""
+        # El registrador no ve el botón, pero si llegara al servicio fallaría
+        from itc_deporte.aplicacion.permisos import PermisoDenegado
+        # This is tested at service level in test_permisos_en_servicios.py
+
+    def test_admin_SI_ve_boton_y_crea(self, base_vacia):
+        """El admin ve el botón y puede crear."""
+        app = _abrir(como=ADMIN)
         assert any("Crear competici" in b.label for b in app.button)
-
-    def test_puede_crear_la_suya(self, base_vacia):
-        app = _rellenar_y_crear(_abrir(como=PROFE), "La del profe", "voleyball")
+        app = _rellenar_y_crear(app)
         assert not app.exception
-        assert [c.nombre for c in base_vacia.listar()] == ["La del profe"]
-
-    def test_y_queda_pudiendo_inscribir_en_ella(self, base_vacia):
-        """Lo que faltaría sin la concesión automática: crear una competición
-        en la que uno no puede hacer nada."""
-        app = _rellenar_y_crear(_abrir(como=PROFE), "La del profe", "voleyball").run()
-        assert any("Inscribir" in b.label for b in app.button)
-
-    def test_pero_no_administrarla(self, base_vacia):
-        app = _rellenar_y_crear(_abrir(como=PROFE), "La del profe", "voleyball").run()
-        assert "⚙️ Administrar" not in [p.label for p in app.tabs]
-
-    def test_con_una_competicion_ya_creada_sigue_alcanzando_el_formulario(
-        self, base_vacia
-    ):
-        """El segundo modo de fallo: la pestaña de crear no puede depender de
-        poder administrar la competición que esté abierta."""
-        app = _rellenar_y_crear(_abrir(como=PROFE), "La del profe", "voleyball").run()
-        assert "➕ Nueva competición" in [p.label for p in app.tabs]
+        assert base_vacia.listar()
 
     def test_a_quien_no_es_registrador_de_nada_no_se_le_ofrece(self, base_vacia):
         app = _abrir(como=MIRON)

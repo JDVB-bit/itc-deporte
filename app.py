@@ -21,6 +21,7 @@ import streamlit as st
 
 from itc_deporte.aplicacion.permisos import ANONIMO, Accion, Identidad, Rol
 from itc_deporte.domain.competicion import FaseDeGrupos, FaseEliminatoria
+from itc_deporte.domain.reglas.catalogo import DEPORTES
 from itc_deporte.ui import construir, inicio, tema, vistas
 from itc_deporte.ui.composicion import ERRORES_DE_RED, SistemaSinPreparar
 
@@ -115,16 +116,12 @@ def actor() -> Identidad:
 
 
 def _papel(yo: Identidad) -> str:
-    """Cómo se le llama a quien entró.
-
-    `roles_de` sin competición no ve las concesiones de registrador —son por
-    competición—, así que el `else` de antes llamaba «Registrador» también a
-    quien no tenía ninguna concesión.
-    """
+    """Cómo se le llama a quien entró."""
     if Rol.ADMIN in SERVICIOS.politica.roles_de(yo):
         return "Administrador"
-    if SERVICIOS.politica.es_registrador_en_alguna(yo):
-        return "Registrador"
+    deporte_id = SERVICIOS.politica.deporte_registrador(yo)
+    if deporte_id is not None:
+        return f"Registrador de {DEPORTES[deporte_id].nombre}"
     return "Sin permisos asignados"
 
 
@@ -245,7 +242,8 @@ def main() -> None:
     )
 
     pestañas = ["📊 Tabla", "📅 Calendario", "🏆 Cuadro final", "👥 Equipos"]
-    administra = SERVICIOS.politica.puede(yo, Accion.SORTEAR, competicion.id)
+    deporte_id = competicion.deporte.id
+    administra = SERVICIOS.politica.puede(yo, Accion.SORTEAR, competicion.id, deporte_id)
     # Crear no depende de la competición abierta, así que va en su propia
     # pestaña y no dentro de Administrar: un registrador puede crear la suya y
     # no administra ninguna, de modo que ahí dentro no lo alcanzaba nunca.
@@ -277,7 +275,7 @@ def main() -> None:
             if grupos:
                 vistas.sorteo(SERVICIOS, competicion, grupos, yo)
             vistas.estado_de_competicion(SERVICIOS, competicion, yo)
-            vistas.panel_de_registradores(SERVICIOS, competicion, yo)
+            vistas.panel_de_registradores(SERVICIOS, yo)
     if crea:
         with abiertas["➕ Nueva competición"]:
             vistas.nueva_competicion(SERVICIOS, yo)

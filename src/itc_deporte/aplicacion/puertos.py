@@ -11,7 +11,6 @@ por partido al sortear y un `UPDATE` por casilla al propagar el cuadro. El
 puerto admite el lote para que el adaptador pueda hacerlo de una vez; que lo
 haga o no es cosa suya.
 """
-
 from __future__ import annotations
 
 from typing import Protocol, Sequence, runtime_checkable
@@ -39,6 +38,8 @@ class RepositorioDeCompeticiones(Protocol):
     def guardar(self, competicion: Competicion) -> None: ...
 
     def eliminar(self, competicion_id: CompeticionId) -> None: ...
+
+    def deporte_de(self, competicion_id: CompeticionId) -> str | None: ...
 
 
 @runtime_checkable
@@ -82,19 +83,16 @@ class RepositorioDeEnfrentamientos(Protocol):
     def eliminar_de_fase(self, fase_id: FaseId) -> None: ...
 
 
-
 @runtime_checkable
 class RepositorioDeConcesiones(Protocol):
     def de_usuario(self, usuario_id: str) -> tuple[Concesion, ...]: ...
 
-    def de_competicion(
-        self, competicion_id: CompeticionId
-    ) -> tuple[Concesion, ...]: ...
+    def de_deporte(self, deporte_id: str) -> tuple[Concesion, ...]: ...
 
     def otorgar(self, concesion: Concesion) -> None: ...
 
     def revocar(
-        self, usuario_id: str, competicion_id: CompeticionId | None = None
+        self, usuario_id: str, deporte_id: str | None = None
     ) -> None: ...
 
 

@@ -57,7 +57,7 @@ class TestLaPortada:
         assert "ITC Deportes" in _texto(_portada())
 
     @pytest.mark.parametrize(
-        "deporte", ["Microfútbol", "Baloncesto", "Voleyball", "Balonmano"]
+        "deporte", ["Microfútbol", "Baloncesto", "Voleibol", "Balonmano"]
     )
     def test_lista_los_deportes_de_la_escuela(self, deporte):
         assert deporte in _texto(_portada())

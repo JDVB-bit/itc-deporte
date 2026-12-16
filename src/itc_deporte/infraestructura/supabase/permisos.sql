@@ -22,7 +22,7 @@
 
 -- ── Concesiones ─────────────────────────────────────────────────────────────
 
-create table concesiones (
+create table if not exists concesiones (
     usuario_id     uuid not null references auth.users (id) on delete cascade,
     -- NULL = alcance global. Solo el admin lo tiene.
     competicion_id text references competiciones (id) on delete cascade,
@@ -37,15 +37,15 @@ create table concesiones (
     check (rol <> 'admin' or competicion_id is null)
 );
 
-create index concesiones_por_usuario on concesiones (usuario_id);
-create index concesiones_por_competicion on concesiones (competicion_id);
+create index if not exists concesiones_por_usuario on concesiones (usuario_id);
+create index if not exists concesiones_por_competicion on concesiones (competicion_id);
 
 -- ── Funciones de apoyo ──────────────────────────────────────────────────────
 -- `security definer` para que puedan leer `concesiones` sin quedar atrapadas en
 -- la propia política que definen. `search_path` fijado para que no se las pueda
 -- redirigir a un esquema plantado por otro.
 
-create function es_admin() returns boolean
+create or replace function es_admin() returns boolean
     language sql stable security definer set search_path = public as $$
     select exists (
         select 1 from concesiones
@@ -53,7 +53,7 @@ create function es_admin() returns boolean
     );
 $$;
 
-create function puede_registrar(comp text) returns boolean
+create or replace function puede_registrar(comp text) returns boolean
     language sql stable security definer set search_path = public as $$
     select es_admin() or exists (
         select 1 from concesiones
@@ -66,7 +66,7 @@ $$;
 -- Registrador en **alguna** competición, la que sea. Es lo que habilita a crear
 -- una propia: la concesión es por competición, así que la que se está creando
 -- todavía no está en ninguna y `puede_registrar` no puede responder por ella.
-create function es_registrador() returns boolean
+create or replace function es_registrador() returns boolean
     language sql stable security definer set search_path = public as $$
     select exists (
         select 1 from concesiones
@@ -90,50 +90,78 @@ alter table enfrentamientos enable row level security;
 alter table marcadores     enable row level security;
 alter table concesiones    enable row level security;
 
+-- Políticas de lectura pública (idempotentes: drop + create)
+drop policy if exists "lectura publica" on deportes;
 create policy "lectura publica" on deportes       for select using (true);
+
+drop policy if exists "lectura publica" on competiciones;
 create policy "lectura publica" on competiciones  for select using (true);
+
+drop policy if exists "lectura publica" on divisiones;
 create policy "lectura publica" on divisiones     for select using (true);
+
+drop policy if exists "lectura publica" on participantes;
 create policy "lectura publica" on participantes  for select using (true);
+
+drop policy if exists "lectura publica" on miembros;
 create policy "lectura publica" on miembros       for select using (true);
+
+drop policy if exists "lectura publica" on fases;
 create policy "lectura publica" on fases          for select using (true);
+
+drop policy if exists "lectura publica" on grupos;
 create policy "lectura publica" on grupos         for select using (true);
+
+drop policy if exists "lectura publica" on inscripciones_en_grupo;
 create policy "lectura publica" on inscripciones_en_grupo for select using (true);
+
+drop policy if exists "lectura publica" on enfrentamientos;
 create policy "lectura publica" on enfrentamientos for select using (true);
+
+drop policy if exists "lectura publica" on marcadores;
 create policy "lectura publica" on marcadores     for select using (true);
 
 -- Modificar la estructura de una competición ya existente es del admin: cambiar
 -- su estado, retocar sus fases, rehacer sus grupos.
+drop policy if exists "solo admin" on competiciones;
 create policy "solo admin" on competiciones for all using (es_admin()) with check (es_admin());
+
+drop policy if exists "solo admin" on fases;
 create policy "solo admin" on fases         for all using (es_admin()) with check (es_admin());
+
+drop policy if exists "solo admin" on grupos;
 create policy "solo admin" on grupos        for all using (es_admin()) with check (es_admin());
 
 -- Crear la propia, en cambio, también es del registrador. Solo `insert`: quien
 -- la crea queda como registrador de ella —inscribe y carga resultados— pero no
 -- puede sortearla ni cambiarle el estado, que siguen siendo del admin.
+drop policy if exists "crear la propia" on competiciones;
 create policy "crear la propia" on competiciones
     for insert with check (es_registrador());
 
+drop policy if exists "crear la propia" on fases;
 create policy "crear la propia" on fases
     for insert with check (es_registrador());
 
--- El catálogo de deportes va aparte: dar de alta una competición hace un upsert
--- de su deporte, exista ya o no, así que con `insert` a secas no bastaría.
-create policy "quien crea competiciones" on deportes
-    for all using (es_admin() or es_registrador())
-    with check (es_admin() or es_registrador());
+-- El catálogo de deportes es estático y se gestiona por migraciones.
+-- NO hay política de escritura: nadie escribe en `deportes` desde la aplicación.
+-- La lectura es pública (ya definida arriba).
 
 -- Las divisiones no son estructura del torneo: son el curso del equipo, y nacen
 -- al inscribirlo. Con «solo admin» aquí, un registrador podía inscribir al
 -- equipo y no podía crear su curso, que es la mitad de la misma operación.
+drop policy if exists "registrador de la competicion" on divisiones;
 create policy "registrador de la competicion" on divisiones
     for all using (puede_registrar(competicion_id))
     with check (puede_registrar(competicion_id));
 
 -- El registrador escribe participantes y resultados, solo en lo suyo.
+drop policy if exists "registrador de la competicion" on participantes;
 create policy "registrador de la competicion" on participantes
     for all using (puede_registrar(competicion_id))
     with check (puede_registrar(competicion_id));
 
+drop policy if exists "registrador de la competicion" on miembros;
 create policy "registrador de la competicion" on miembros
     for all using (
         exists (
@@ -151,10 +179,12 @@ create policy "registrador de la competicion" on miembros
 -- Sortear es del admin, pero cargar resultados es del registrador. Como ambas
 -- cosas escriben en `enfrentamientos`, la política admite a los dos y es la capa
 -- de servicio la que distingue una operación de la otra.
+drop policy if exists "registrador de la competicion" on enfrentamientos;
 create policy "registrador de la competicion" on enfrentamientos
     for all using (puede_registrar(competicion_id))
     with check (puede_registrar(competicion_id));
 
+drop policy if exists "registrador de la competicion" on marcadores;
 create policy "registrador de la competicion" on marcadores
     for all using (
         exists (
@@ -169,15 +199,18 @@ create policy "registrador de la competicion" on marcadores
         )
     );
 
+drop policy if exists "registrador de la competicion" on inscripciones_en_grupo;
 create policy "registrador de la competicion" on inscripciones_en_grupo
     for all using (puede_registrar(competicion_id))
     with check (puede_registrar(competicion_id));
 
 -- Las concesiones las reparte el admin. Cada cual puede ver las suyas, para que
 -- la interfaz sepa qué ofrecerle.
+drop policy if exists "ver las propias" on concesiones;
 create policy "ver las propias" on concesiones
     for select using (usuario_id = auth.uid() or es_admin());
 
+drop policy if exists "solo admin reparte" on concesiones;
 create policy "solo admin reparte" on concesiones
     for all using (es_admin()) with check (es_admin());
 
@@ -186,6 +219,7 @@ create policy "solo admin reparte" on concesiones
 -- el rol de registrador, solo sobre una competición concreta, y solo si ya era
 -- registrador de algo —así nadie se otorga la primera concesión a sí mismo, que
 -- es lo que mantiene en pie el «el primer admin se crea desde el panel».
+drop policy if exists "quedarse con la que uno crea" on concesiones;
 create policy "quedarse con la que uno crea" on concesiones
     for insert with check (
         usuario_id = auth.uid()

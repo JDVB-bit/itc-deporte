@@ -38,6 +38,9 @@ def cliente(crear_cliente_supabase):
 #: Tablas a vaciar, de hija a padre para no chocar con las claves ajenas, y la
 #: columna por la que filtrar el borrado. No todas tienen `id`: las de relación
 #: se identifican por su clave compuesta.
+#:
+#: `deportes` NO se vacía: es un catálogo estático gestionado por migraciones.
+#: Los tests no deben escribir en él; el repositorio ya no hace upsert de deportes.
 A_VACIAR = (
     ("marcadores", "enfrentamiento_id"),
     ("enfrentamientos", "id"),
@@ -49,7 +52,6 @@ A_VACIAR = (
     ("concesiones", "usuario_id"),
     ("competiciones", "id"),
     ("divisiones", "id"),
-    ("deportes", "id"),
 )
 
 

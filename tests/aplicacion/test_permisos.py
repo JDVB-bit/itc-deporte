@@ -4,8 +4,11 @@ El entregable de la fase es `TestElPermisoNoEsCosmetico`: los casos de uso se
 invocan aquí directamente, sin pasar por ninguna interfaz, y aun así fallan
 cuando el actor no tiene permiso. En el sistema anterior el rol solo escondía
 botones, así que este mismo código habría funcionado sin obstáculo.
-"""
 
+Cambio de modelo (Adenda 4): el Registrador es una concesión por DEPORTE
+(microfutbol, baloncesto, voleyball, balonmano), no por competición.
+Su alcance son TODAS las competiciones de ese deporte (Intercursos + Intercolegiados).
+"""
 from __future__ import annotations
 
 import pytest
@@ -32,36 +35,37 @@ OTRO = Identidad("otro", "otro@itc.edu.co")
 
 @pytest.fixture
 def politica():
+    """Registrador de microfutbol, Admin global."""
     return Politica(
         ConcesionesEnMemoria(
             [
                 Concesion("admin", Rol.ADMIN),
-                Concesion("profe", Rol.REGISTRADOR, "c1"),
+                Concesion("profe", Rol.REGISTRADOR, "microfutbol"),
             ]
         )
     )
 
 
 class TestConcesion:
-    def test_un_registrador_necesita_competicion(self):
+    def test_un_registrador_necesita_deporte(self):
         """La decisión del plan, impuesta por el tipo: no es un rol global."""
-        with pytest.raises(ErrorDeAplicacion, match="por competición"):
+        with pytest.raises(ErrorDeAplicacion, match="por deporte"):
             Concesion("profe", Rol.REGISTRADOR)
 
-    def test_un_admin_no_se_otorga_por_competicion(self):
+    def test_un_admin_no_se_otorga_por_deporte(self):
         with pytest.raises(ErrorDeAplicacion, match="global"):
-            Concesion("admin", Rol.ADMIN, "c1")
+            Concesion("admin", Rol.ADMIN, "microfutbol")
 
     def test_visitante_no_se_otorga(self):
         """Es lo que se es sin concesión alguna."""
         with pytest.raises(ErrorDeAplicacion, match="sin concesión"):
-            Concesion("alguien", Rol.VISITANTE, "c1")
+            Concesion("alguien", Rol.VISITANTE, "microfutbol")
 
     def test_el_admin_es_global(self):
         assert Concesion("admin", Rol.ADMIN).es_global
 
-    def test_el_registrador_no_lo_es(self):
-        assert not Concesion("profe", Rol.REGISTRADOR, "c1").es_global
+    def test_el_registrador_no_es_global(self):
+        assert not Concesion("profe", Rol.REGISTRADOR, "microfutbol").es_global
 
     def test_rechaza_usuario_vacio(self):
         with pytest.raises(ErrorDeAplicacion):
@@ -81,20 +85,21 @@ class TestRolesEfectivos:
     def test_cualquiera_es_visitante(self, politica):
         assert politica.roles_de(ANONIMO) == frozenset({Rol.VISITANTE})
 
-    def test_el_admin_lo_es_en_todas_partes(self, politica):
-        assert Rol.ADMIN in politica.roles_de(ADMIN, "cualquiera")
+    def test_el_admin_es_global(self, politica):
+        assert Rol.ADMIN in politica.roles_de(ADMIN, deporte_id="microfutbol")
 
-    def test_el_registrador_lo_es_en_la_suya(self, politica):
-        assert Rol.REGISTRADOR in politica.roles_de(PROFE, "c1")
+    def test_el_registrador_es_de_su_deporte(self, politica):
+        """El registrador de microfutbol tiene rol en competiciones de microfutbol."""
+        assert Rol.REGISTRADOR in politica.roles_de(PROFE, deporte_id="microfutbol")
 
-    def test_fuera_de_la_suya_es_un_visitante_mas(self, politica):
-        """El punto entero de que la concesión tenga alcance."""
-        assert politica.roles_de(PROFE, "c2") == frozenset({Rol.VISITANTE})
+    def test_fuera_de_su_deporte_es_visitante(self, politica):
+        """El registrador de microfutbol es visitante en baloncesto."""
+        assert politica.roles_de(PROFE, deporte_id="baloncesto") == frozenset({Rol.VISITANTE})
 
-    def test_sin_ambito_el_registrador_no_cuenta(self, politica):
+    def test_sin_deporte_es_visitante(self, politica):
         assert politica.roles_de(PROFE) == frozenset({Rol.VISITANTE})
 
-    def test_al_anonimo_no_se_le_consulta_el_repositorio(self):
+    def test_al_anonimo_no_se_le_consulta_el_repositorio(self, politica):
         """La regresión del fallo que tumbó producción.
 
         `ANONIMO` no lleva un id de usuario de verdad. Preguntar por él a la
@@ -117,122 +122,113 @@ class TestRolesEfectivos:
 class TestQuienPuedeQue:
     @pytest.mark.parametrize("accion", list(Accion))
     def test_el_admin_puede_todo(self, politica, accion):
-        assert politica.puede(ADMIN, accion, "c1")
+        assert politica.puede(ADMIN, accion, deporte_id="microfutbol")
 
     @pytest.mark.parametrize(
         "accion",
-        [Accion.LEER, Accion.INSCRIBIR_PARTICIPANTE, Accion.REGISTRAR_RESULTADO],
+        [
+            Accion.LEER,
+            Accion.INSCRIBIR_PARTICIPANTE,
+            Accion.REGISTRAR_RESULTADO,
+            Accion.GESTIONAR_JUGADORES,
+            Accion.GENERAR_CUADRO,
+        ],
     )
-    def test_el_registrador_puede_lo_suyo_en_su_competicion(self, politica, accion):
-        assert politica.puede(PROFE, accion, "c1")
+    def test_el_registrador_puede_lo_suyo_en_su_deporte(self, politica, accion):
+        assert politica.puede(PROFE, accion, deporte_id="microfutbol")
 
     @pytest.mark.parametrize(
         "accion",
         [
             Accion.SORTEAR,
+            Accion.CREAR_COMPETICION,
             Accion.ADMINISTRAR_COMPETICION,
             Accion.GESTIONAR_REGISTRADORES,
         ],
     )
     def test_el_registrador_no_administra(self, politica, accion):
-        assert not politica.puede(PROFE, accion, "c1")
+        assert not politica.puede(PROFE, accion, deporte_id="microfutbol")
 
-    def test_el_registrador_no_puede_en_otra_competicion(self, politica):
-        assert not politica.puede(PROFE, Accion.REGISTRAR_RESULTADO, "c2")
+    def test_el_registrador_no_puede_en_otro_deporte(self, politica):
+        assert not politica.puede(PROFE, Accion.REGISTRAR_RESULTADO, deporte_id="baloncesto")
 
     def test_cualquiera_puede_leer(self, politica):
-        assert politica.puede(ANONIMO, Accion.LEER, "c1")
+        assert politica.puede(ANONIMO, Accion.LEER, deporte_id="microfutbol")
         assert politica.puede(OTRO, Accion.LEER)
 
     def test_un_desconocido_no_puede_escribir(self, politica):
-        assert not politica.puede(OTRO, Accion.REGISTRAR_RESULTADO, "c1")
+        assert not politica.puede(OTRO, Accion.REGISTRAR_RESULTADO, deporte_id="microfutbol")
 
     def test_exigir_deja_pasar_a_quien_puede(self, politica):
-        politica.exigir(ADMIN, Accion.SORTEAR, "c1")
+        politica.exigir(ADMIN, Accion.SORTEAR, deporte_id="microfutbol")
 
     def test_exigir_corta_a_quien_no(self, politica):
         with pytest.raises(PermisoDenegado, match="sortear"):
-            politica.exigir(PROFE, Accion.SORTEAR, "c1")
+            politica.exigir(PROFE, Accion.SORTEAR, deporte_id="microfutbol")
 
-    def test_el_mensaje_nombra_la_competicion(self, politica):
-        with pytest.raises(PermisoDenegado, match="c2"):
-            politica.exigir(PROFE, Accion.REGISTRAR_RESULTADO, "c2")
+    def test_el_mensaje_nombra_el_deporte(self, politica):
+        with pytest.raises(PermisoDenegado, match="baloncesto"):
+            politica.exigir(PROFE, Accion.REGISTRAR_RESULTADO, deporte_id="baloncesto")
 
 
-class TestCrearCompeticionNoNecesitaAmbito:
-    """Crear no ocurre *dentro* de ninguna competición, y ahí estaba el nudo.
+class TestCrearCompeticionSoloAdmin:
+    """Crear competiciones es SOLO del Admin (Adenda 4)."""
 
-    La concesión de un registrador siempre lleva competición, así que preguntar
-    por sus roles sin ámbito no encontraba ninguna: la acción quedaba fuera de
-    su alcance por construcción, no por decisión.
-    """
+    def test_el_registrador_NO_puede_crear(self, politica):
+        assert not politica.puede(PROFE, Accion.CREAR_COMPETICION)
 
-    def test_el_registrador_puede_crear_la_suya(self, politica):
-        assert politica.puede(PROFE, Accion.CREAR_COMPETICION)
-
-    def test_aunque_su_concesion_sea_de_otra_competicion(self, politica):
-        """Su única concesión es sobre `c1` y aun así puede crear una nueva."""
-        assert politica.puede(PROFE, Accion.CREAR_COMPETICION, "c2")
-
-    def test_el_admin_tambien(self, politica):
+    def test_el_admin_puede_crear(self, politica):
         assert politica.puede(ADMIN, Accion.CREAR_COMPETICION)
 
-    def test_quien_no_tiene_ninguna_concesion_no(self, politica):
-        """Estar identificado no basta: hay que ser registrador de algo."""
+    def test_quien_no_tiene_concesion_no_puede(self, politica):
         assert not politica.puede(OTRO, Accion.CREAR_COMPETICION)
 
-    def test_un_visitante_sin_identificar_tampoco(self, politica):
+    def test_anonimo_no_puede(self, politica):
         assert not politica.puede(ANONIMO, Accion.CREAR_COMPETICION)
 
-    def test_y_no_le_abre_ninguna_otra_puerta(self, politica):
-        """Crear no arrastra administrar: sortear sigue siendo del admin."""
-        assert not politica.puede(PROFE, Accion.SORTEAR, "c1")
-        assert not politica.puede(PROFE, Accion.ADMINISTRAR_COMPETICION, "c1")
-
-    def test_a_anonimo_no_se_le_preguntan_las_concesiones(self):
-        """Su id no es un UUID: preguntarlo tumbó producción una vez.
-
-        `es_registrador_en_alguna` es un camino nuevo hacia el repositorio, así
-        que repite la guarda en lugar de confiar en que nadie llegue.
-        """
-
-        class Explosivo:
-            def de_usuario(self, usuario_id):
-                raise AssertionError(f"no debió preguntarse por {usuario_id!r}")
-
-        assert not Politica(Explosivo()).es_registrador_en_alguna(ANONIMO)
+    def test_crear_no_arrastra_otras_acciones(self, politica):
+        assert not politica.puede(PROFE, Accion.SORTEAR, deporte_id="microfutbol")
+        assert not politica.puede(PROFE, Accion.ADMINISTRAR_COMPETICION, deporte_id="microfutbol")
 
 
 class TestConcesionesEnMemoria:
     def test_otorgar_y_consultar(self):
         repo = ConcesionesEnMemoria()
-        repo.otorgar(Concesion("profe", Rol.REGISTRADOR, "c1"))
+        repo.otorgar(Concesion("profe", Rol.REGISTRADOR, "microfutbol"))
         assert len(repo.de_usuario("profe")) == 1
-        assert len(repo.de_competicion("c1")) == 1
+        assert len(repo.de_deporte("microfutbol")) == 1
 
     def test_otorgar_dos_veces_no_duplica(self):
         repo = ConcesionesEnMemoria()
         for _ in range(2):
-            repo.otorgar(Concesion("profe", Rol.REGISTRADOR, "c1"))
+            repo.otorgar(Concesion("profe", Rol.REGISTRADOR, "microfutbol"))
         assert len(repo.de_usuario("profe")) == 1
 
+    def test_segundo_deporte_falla(self):
+        """Un registrador no puede tener dos deportes."""
+        repo = ConcesionesEnMemoria()
+        repo.otorgar(Concesion("profe", Rol.REGISTRADOR, "microfutbol"))
+        with pytest.raises(ValueError, match="ya es registrador de microfutbol"):
+            repo.otorgar(Concesion("profe", Rol.REGISTRADOR, "baloncesto"))
+
     def test_revocar(self):
-        repo = ConcesionesEnMemoria([Concesion("profe", Rol.REGISTRADOR, "c1")])
-        repo.revocar("profe", "c1")
+        repo = ConcesionesEnMemoria([Concesion("profe", Rol.REGISTRADOR, "microfutbol")])
+        repo.revocar("profe", "microfutbol")
         assert repo.de_usuario("profe") == ()
 
-    def test_revocar_una_competicion_no_toca_las_demas(self):
+    def test_revocar_un_deporte_no_toca_el_admin(self):
         repo = ConcesionesEnMemoria(
             [
-                Concesion("profe", Rol.REGISTRADOR, "c1"),
-                Concesion("profe", Rol.REGISTRADOR, "c2"),
+                Concesion("profe", Rol.REGISTRADOR, "microfutbol"),
+                Concesion("profe", Rol.ADMIN),
             ]
         )
-        repo.revocar("profe", "c1")
-        assert [c.competicion_id for c in repo.de_usuario("profe")] == ["c2"]
+        repo.revocar("profe", "microfutbol")
+        assert [c.deporte_id for c in repo.de_usuario("profe") if c.rol.name == "REGISTRADOR"] == []
+        assert any(c.rol is Rol.ADMIN for c in repo.de_usuario("profe"))
 
     def test_revocar_lo_que_no_existe_no_revienta(self):
-        ConcesionesEnMemoria().revocar("nadie", "c1")
+        ConcesionesEnMemoria().revocar("nadie", "microfutbol")
 
 
 class TestAutenticadorEnMemoria:

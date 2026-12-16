@@ -4,7 +4,6 @@ Las comprobaciones viven aquí, no en la interfaz. El sistema anterior decidía 
 un equipo podía añadirse dentro del formulario de Streamlit, así que invocar la
 función por otro camino se saltaba la validación.
 """
-
 from __future__ import annotations
 
 from ...domain.competicion import EstadoCompeticion
@@ -38,6 +37,10 @@ class ServicioDeInscripciones:
     def inscritos(self, competicion_id: CompeticionId) -> tuple[Participante, ...]:
         return self._participantes.de_competicion(competicion_id)
 
+    def _deporte_de(self, competicion_id: CompeticionId) -> str:
+        """Resuelve el deporte_id de una competición."""
+        return self._competiciones.deporte_de(competicion_id)
+
     def inscribir(
         self,
         actor: Identidad,
@@ -46,8 +49,9 @@ class ServicioDeInscripciones:
         nombre: str,
         division_id: DivisionId | None = None,
     ) -> Participante:
+        deporte_id = self._deporte_de(competicion_id)
         self._politica.exigir(
-            actor, Accion.INSCRIBIR_PARTICIPANTE, competicion_id
+            actor, Accion.INSCRIBIR_PARTICIPANTE, competicion_id, deporte_id
         )
         competicion = self._competiciones.obtener(competicion_id)
         if competicion is None:
@@ -81,8 +85,9 @@ class ServicioDeInscripciones:
         participante = self._participantes.obtener(participante_id)
         if participante is None:
             raise NoEncontrado(f"No existe el participante {participante_id!r}.")
+        deporte_id = self._deporte_de(participante.competicion_id)
         self._politica.exigir(
-            actor, Accion.INSCRIBIR_PARTICIPANTE, participante.competicion_id
+            actor, Accion.INSCRIBIR_PARTICIPANTE, participante.competicion_id, deporte_id
         )
         self._participantes.eliminar(participante_id)
 

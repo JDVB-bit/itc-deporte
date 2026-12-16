@@ -188,8 +188,9 @@ def calendario(servicios, competicion, fase, actor: Identidad) -> None:
     nombres = {
         p.id: p.nombre for p in servicios.inscripciones.inscritos(competicion.id)
     }
+    deporte_id = competicion.deporte.id
     puede = servicios.politica.puede(
-        actor, Accion.REGISTRAR_RESULTADO, competicion.id
+        actor, Accion.REGISTRAR_RESULTADO, competicion.id, deporte_id
     )
 
     por_jornada: dict[int, list] = {}
@@ -309,9 +310,12 @@ def cuadro_final(servicios, competicion, fase, actor: Identidad) -> None:
     nombres = {
         p.id: p.nombre for p in servicios.inscripciones.inscritos(competicion.id)
     }
-    puede_generar = servicios.politica.puede(actor, Accion.SORTEAR, competicion.id)
+    deporte_id = competicion.deporte.id
+    puede_generar = servicios.politica.puede(
+        actor, Accion.GENERAR_CUADRO, competicion.id, deporte_id
+    )
     puede_registrar = servicios.politica.puede(
-        actor, Accion.REGISTRAR_RESULTADO, competicion.id
+        actor, Accion.REGISTRAR_RESULTADO, competicion.id, deporte_id
     )
 
     try:
@@ -348,7 +352,7 @@ def cuadro_final(servicios, competicion, fase, actor: Identidad) -> None:
             servicios, competicion, fase, bracket, nombres, actor
         )
     if servicios.politica.puede(
-        actor, Accion.ADMINISTRAR_COMPETICION, competicion.id
+        actor, Accion.ADMINISTRAR_COMPETICION, competicion.id, deporte_id
     ):
         _administrar_cuadro(servicios, competicion, fase, bracket, nombres, actor)
 
@@ -481,6 +485,49 @@ def _retirar(servicios, inscritos, actor: Identidad) -> None:
                 st.rerun()
 
 
+def _gestionar_jugadores(
+    servicios, inscritos, actor: Identidad, competicion_id: str, deporte_id: str
+) -> None:
+    """Expander por equipo para agregar/retirar jugadores."""
+    for p in inscritos:
+        with st.expander(f"👥 {p.nombre} ({len(p.miembros)} jugadores)"):
+            if p.miembros:
+                for m in p.miembros:
+                    dorsal = f" · dorsal {m.dorsal}" if m.dorsal is not None else ""
+                    cols = st.columns([4, 1])
+                    cols[0].write(f"• {m.nombre}{dorsal}")
+                    if cols[1].button("✕", key=f"retirar-jugador-{m.id}", help="Retirar jugador"):
+                        if _ejecutar(
+                            servicios.jugadores.retirar,
+                            actor,
+                            p.id,
+                            m.id,
+                            exito=f"{m.nombre} retirado de {p.nombre}.",
+                        ):
+                            st.rerun()
+            else:
+                st.caption("Sin jugadores aún.")
+
+            with st.form(f"agregar-jugador-{p.id}", clear_on_submit=True):
+                cols = st.columns([3, 1, 1])
+                nombre = cols[0].text_input("Nombre", key=f"jug-nombre-{p.id}")
+                dorsal = cols[1].number_input("Dorsal (opcional)", min_value=0, value=0, step=1, key=f"jug-dorsal-{p.id}")
+                enviado = cols[2].form_submit_button("Agregar", width="stretch")
+            if enviado and nombre.strip():
+                dorsal_val = dorsal if dorsal > 0 else None
+                if _ejecutar(
+                    servicios.jugadores.agregar,
+                    actor,
+                    p.id,
+                    nombre.strip(),
+                    dorsal_val,
+                    exito=f"{nombre} agregado a {p.nombre}.",
+                ):
+                    st.rerun()
+            elif enviado:
+                st.warning("Escribe el nombre del jugador.")
+
+
 def participantes(servicios, competicion, actor: Identidad) -> None:
     """Lista e inscripción.
 
@@ -489,8 +536,9 @@ def participantes(servicios, competicion, actor: Identidad) -> None:
     la lista de antes de inscribir, y quien acabara de añadir un equipo no lo
     vería hasta la siguiente interacción.
     """
+    deporte_id = competicion.deporte.id
     puede = servicios.politica.puede(
-        actor, Accion.INSCRIBIR_PARTICIPANTE, competicion.id
+        actor, Accion.INSCRIBIR_PARTICIPANTE, competicion.id, deporte_id
     )
     hueco_de_la_tabla = st.empty()
 
@@ -536,6 +584,13 @@ def participantes(servicios, competicion, actor: Identidad) -> None:
                 + ("" if puede else " Un administrador o registrador puede añadirlos.")
             )
 
+    # Gestión de jugadores (miembros) por equipo - fuera del hueco para no interferir con el formulario de inscripción
+    puede_gestionar_jugadores = servicios.politica.puede(
+        actor, Accion.GESTIONAR_JUGADORES, competicion.id, deporte_id
+    )
+    if puede_gestionar_jugadores and inscritos:
+        _gestionar_jugadores(servicios, inscritos, actor, competicion.id, deporte_id)
+
 
 # ── Administración ──────────────────────────────────────────────────────────
 
@@ -570,54 +625,20 @@ TITULOS_DE_PUNTUACION = {
     "por_sets": "Por sets, sin empate posible",
 }
 
-#: La opción «➕ Otro…» del selector de deporte.
-#:
-#: Es un valor del catálogo y no `None` por dos motivos: el selector lo trata
-#: como a cualquier otro deporte —de ahí que el formulario no tenga que
-#: distinguir dos formas—, y `None` no se puede seleccionar desde `AppTest`,
-#: así que con él este camino no era comprobable.
-A_MEDIDA = DeporteDelCatalogo("a-medida", "el deporte nuevo", "🏅")
-
-
-def _elegir_deporte() -> tuple[DeporteDelCatalogo, str, str]:
+def _elegir_deporte() -> DeporteDelCatalogo:
     """El deporte, fuera del formulario a propósito.
 
     Dentro de `st.form` cambiar un widget no redibuja nada hasta enviar. Con el
-    selector dentro, elegir voleibol no mostraba sus reglas —ni «➕ Otro…» sus
-    campos— hasta después de haber intentado crear la competición, y como en ese
-    momento los campos nacían vacíos, el primer intento siempre fallaba.
-
-    Devuelve además lo escrito para el deporte a medida, que solo se valida al
-    enviar.
+    selector dentro, elegir voleibol no mostraba sus reglas hasta después de
+    haber intentado crear la competición, y como en ese momento los campos
+    nacían vacíos, el primer intento siempre fallaba.
     """
-    catalogo = st.selectbox(
+    return st.selectbox(
         "Deporte",
-        [*DEPORTES.values(), A_MEDIDA],
-        format_func=lambda d: (
-            "➕ Otro…" if d.id == A_MEDIDA.id else f"{d.icono} {d.nombre}"
-        ),
+        list(DEPORTES.values()),
+        format_func=lambda d: f"{d.icono} {d.nombre}",
         key="nc-deporte",
     )
-    if catalogo.id != A_MEDIDA.id:
-        return catalogo, "", ""
-
-    columnas = st.columns([3, 1])
-    nombre = columnas[0].text_input(
-        "Nombre del deporte", placeholder="Balonmano", key="nc-deporte-nombre"
-    )
-    icono = columnas[1].text_input(
-        "Icono", value="🏅", max_chars=2, key="nc-deporte-icono"
-    )
-    tipo = st.selectbox(
-        "Sistema de puntuación",
-        sorted(PUNTUACIONES),
-        format_func=lambda t: TITULOS_DE_PUNTUACION.get(t, t),
-        key="nc-deporte-puntuacion",
-    )
-    # El id y el nombre se rehacen al enviar, que es cuando se sabe si lo
-    # escrito sirve. Construir aquí un `Deporte` con el nombre a medias haría
-    # saltar la validación del dominio en cada pulsación.
-    return replace(catalogo, puntuacion=tipo), nombre, icono
 
 
 def _puntos_ajustables(catalogo: DeporteDelCatalogo) -> dict[str, int]:
@@ -627,8 +648,7 @@ def _puntos_ajustables(catalogo: DeporteDelCatalogo) -> dict[str, int]:
     nueva en el catálogo aparece aquí con sus campos sin tocar la interfaz.
 
     La clave incluye el deporte para que cambiar de uno a otro traiga sus
-    valores y no los del anterior: microfútbol y baloncesto usan la misma regla
-    con distintos números.
+    valores y no los del anterior.
     """
     por_defecto = parametros_de(catalogo.puntuacion_por_defecto())
     return {
@@ -663,8 +683,7 @@ def nueva_competicion(servicios, actor: Identidad) -> None:
         return
 
     tema.seccion("Nueva competición")
-    catalogo, deporte_nombre, deporte_icono = _elegir_deporte()
-    a_medida = catalogo.id == A_MEDIDA.id
+    catalogo = _elegir_deporte()
 
     with st.form("nueva-competicion"):
         nombre = st.text_input("Nombre", placeholder="Intercursos — Microfútbol")
@@ -712,16 +731,6 @@ def nueva_competicion(servicios, actor: Identidad) -> None:
         if not nombre.strip():
             st.warning("La competición necesita un nombre.")
             return
-        if a_medida:
-            if not deporte_nombre.strip():
-                st.warning("Escribe el nombre del deporte.")
-                return
-            catalogo = replace(
-                catalogo,
-                id=_identificador(deporte_nombre, ""),
-                nombre=deporte_nombre.strip(),
-                icono=deporte_icono or "🏅",
-            )
 
         id_ = _identificador(nombre, temporada)
         fases = []
@@ -774,8 +783,9 @@ def estado_de_competicion(servicios, competicion, actor: Identidad) -> None:
     `cambiar_estado` era el segundo servicio sin quien lo llamara: una
     competición nacía en Borrador y ahí se quedaba para siempre.
     """
+    deporte_id = competicion.deporte.id
     if not servicios.politica.puede(
-        actor, Accion.ADMINISTRAR_COMPETICION, competicion.id
+        actor, Accion.ADMINISTRAR_COMPETICION, competicion.id, deporte_id
     ):
         return
 
@@ -801,7 +811,8 @@ def estado_de_competicion(servicios, competicion, actor: Identidad) -> None:
 
 
 def sorteo(servicios, competicion, fase, actor: Identidad) -> None:
-    if not servicios.politica.puede(actor, Accion.SORTEAR, competicion.id):
+    deporte_id = competicion.deporte.id
+    if not servicios.politica.puede(actor, Accion.SORTEAR, competicion.id, deporte_id):
         return
     tema.seccion("Sorteo")
     ya_hay = bool(servicios.resultados.de_fase(fase.id))
@@ -820,47 +831,57 @@ def sorteo(servicios, competicion, fase, actor: Identidad) -> None:
             st.rerun()
 
 
-def panel_de_registradores(servicios, competicion, actor: Identidad) -> None:
-    if not servicios.politica.puede(
-        actor, Accion.GESTIONAR_REGISTRADORES, competicion.id
-    ):
+def panel_de_registradores(servicios, actor: Identidad) -> None:
+    """Panel global de registradores por deporte (solo admin).
+
+    Muestra los registradores organizados por deporte (microfutbol, baloncesto,
+    voleyball, balonmano). Solo el admin puede ver y usar este panel.
+    """
+    if not servicios.politica.puede(actor, Accion.GESTIONAR_REGISTRADORES):
         return
 
-    tema.seccion("Registradores")
-    st.caption(
-        "Un registrador puede inscribir participantes y cargar resultados en "
-        "esta competición, y solo en esta."
-    )
-    concesiones = servicios.registradores.de_competicion(competicion.id)
-    for concesion in concesiones:
-        columnas = st.columns([6, 2])
-        # Por su correo: se concede por correo, y listarlo por id mostraba un
-        # UUID crudo, con lo que no había forma de saber a quién se revocaba.
-        columnas[0].markdown(f"**{concesion.etiqueta}**")
-        if columnas[1].button("Revocar", key=f"rev-{concesion.usuario_id}"):
-            if _ejecutar(
-                servicios.registradores.revocar,
-                actor,
-                competicion.id,
-                concesion.usuario_id,
-                exito=f"Permiso revocado a {concesion.etiqueta}.",
-            ):
-                st.rerun()
-    if not concesiones:
-        st.caption("Nadie más tiene permiso todavía.")
+    from itc_deporte.domain.reglas.catalogo import DEPORTES
 
-    with st.form("otorgar", clear_on_submit=True):
-        correo = st.text_input("Correo de la persona")
-        st.caption(
-            "Si no tiene cuenta se le enviará una invitación. El proveedor "
-            "limita cuántos correos se mandan por hora."
-        )
-        if st.form_submit_button("Conceder") and correo.strip():
-            if _ejecutar(
-                servicios.registradores.otorgar_por_email,
-                actor,
-                competicion.id,
-                correo,
-                exito=f"Permiso concedido a {correo}.",
-            ):
-                st.rerun()
+    tema.seccion("Registradores por deporte")
+    st.caption(
+        "Un registrador está vinculado a un deporte (microfutbol, baloncesto, "
+        "voleyball, balonmano) y tiene acceso a TODAS las competiciones de ese "
+        "deporte (Intercursos e Intercolegiados). Solo el admin puede gestionar "
+        "registradores."
+    )
+
+    todos = servicios.registradores.listar_todos()  # usa de_deporte internamente
+    for deporte_id, deportes_info in DEPORTES.items():
+        registradores = todos.get(deporte_id, ())
+        with st.expander(f"{deportes_info.icono} {deportes_info.nombre}", expanded=True):
+            if registradores:
+                for reg in registradores:
+                    columnas = st.columns([6, 2])
+                    columnas[0].markdown(f"**{reg.etiqueta}**")
+                    if columnas[1].button("Revocar", key=f"rev-{reg.usuario_id}-{deporte_id}"):
+                        if _ejecutar(
+                            servicios.registradores.revocar,
+                            actor,
+                            deporte_id,
+                            reg.usuario_id,
+                            exito=f"Permiso revocado a {reg.etiqueta}.",
+                        ):
+                            st.rerun()
+            else:
+                st.caption("Sin registradores aún.")
+
+            with st.form(f"otorgar-{deporte_id}", clear_on_submit=True):
+                correo = st.text_input("Correo de la persona", key=f"correo-{deporte_id}")
+                st.caption(
+                    "Si no tiene cuenta se le enviará una invitación. El proveedor "
+                    "limita cuántos correos se mandan por hora."
+                )
+                if st.form_submit_button("Conceder", key=f"conceder-{deporte_id}") and correo.strip():
+                    if _ejecutar(
+                        servicios.registradores.otorgar_por_email,
+                        actor,
+                        deporte_id,
+                        correo,
+                        exito=f"Permiso concedido a {correo} en {deportes_info.nombre}.",
+                    ):
+                        st.rerun()

@@ -3,12 +3,14 @@
 Crear una competición es armarla y darla de alta. El deporte y el sistema de
 puntuación se eligen del catálogo de reglas (`domain/reglas/catalogo.py`), que
 es lo que los mantiene como dato configurable.
-"""
 
+Solo el Admin puede crear competiciones.
+"""
 from __future__ import annotations
 
 from ...domain.competicion import Competicion, EstadoCompeticion
 from ...domain.identidades import CompeticionId
+from ...domain.reglas.catalogo import DEPORTES
 from ..errores import NoEncontrado, OperacionInvalida
 from ..permisos import Accion, Concesion, Identidad, Politica, Rol
 from ..puertos import RepositorioDeCompeticiones, RepositorioDeConcesiones
@@ -39,32 +41,31 @@ class ServicioDeCompeticiones:
     # ── Comandos ────────────────────────────────────────────────────────────
 
     def crear(self, actor: Identidad, competicion: Competicion) -> Competicion:
-        """Da de alta una competición ya armada."""
+        """Da de alta una competición ya armada.
+
+        Solo el Admin puede crear competiciones.
+        """
         self._politica.exigir(actor, Accion.CREAR_COMPETICION)
+        self._validar_deporte_oficial(competicion.deporte.id)
         if self._competiciones.obtener(competicion.id) is not None:
             raise OperacionInvalida(f"Ya existe la competición {competicion.id!r}.")
         self._competiciones.guardar(competicion)
-        self._conceder_al_creador(actor, competicion.id)
+        # NO se otorga concesión al creador: los registradores se asignan
+        # explícitamente por deporte via ServicioDeRegistradores (solo Admin).
         return competicion
 
-    def _conceder_al_creador(
-        self, actor: Identidad, competicion_id: CompeticionId
-    ) -> None:
-        """Quien crea una competición queda como registrador de ella.
+    def _validar_deporte_oficial(self, deporte_id: str) -> None:
+        """Valida que el deporte pertenezca al catálogo oficial cerrado.
 
-        Sin esto, un registrador podía dar de alta una competición y quedarse
-        sin poder inscribir a nadie: su concesión es *por competición*, y la
-        recién creada no estaba en ninguna. Habría que pedirle a un admin
-        permiso sobre algo que uno acaba de crear.
-
-        Al admin no se le otorga nada: su rol ya es global, y una concesión de
-        admin con competición está prohibida por el propio tipo.
+        No confía en la UI ni en el CHECK de PostgreSQL; valida en la capa
+        de aplicación usando la misma fuente de verdad del dominio.
         """
-        if Rol.ADMIN in self._politica.roles_de(actor):
-            return
-        self._concesiones.otorgar(
-            Concesion(actor.usuario_id, Rol.REGISTRADOR, competicion_id)
-        )
+        if deporte_id not in DEPORTES:
+            permitidos = ", ".join(sorted(DEPORTES.keys()))
+            raise OperacionInvalida(
+                f"Deporte {deporte_id!r} no está en el catálogo oficial. "
+                f"Permitidos: {permitidos}."
+            )
 
     def cambiar_estado(
         self,

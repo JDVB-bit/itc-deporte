@@ -7,9 +7,9 @@ Dos diferencias de fondo con `realizar_sorteo`:
   de una vez con `guardar_muchos`.
 - **El azar se inyecta.** Recibe un `random.Random`, así que el mismo sorteo con
   la misma semilla produce el mismo resultado y es reproducible en un test. Antes
+  llamaba a `random.shuffle` sobre el estado global. Antes
   llamaba a `random.shuffle` sobre el estado global.
 """
-
 from __future__ import annotations
 
 import datetime as dt
@@ -44,6 +44,10 @@ class ServicioDeSorteo:
         self._politica = politica
         self._azar = azar or random.Random()
 
+    def _deporte_de(self, competicion_id: CompeticionId) -> str:
+        """Resuelve el deporte_id de una competición."""
+        return self._competiciones.deporte_de(competicion_id)
+
     def sortear(
         self,
         actor: Identidad,
@@ -52,7 +56,8 @@ class ServicioDeSorteo:
         desde: dt.date | None = None,
     ) -> tuple[Enfrentamiento, ...]:
         """Genera el calendario de la fase y lo guarda, reemplazando el anterior."""
-        self._politica.exigir(actor, Accion.SORTEAR, competicion_id)
+        deporte_id = self._deporte_de(competicion_id)
+        self._politica.exigir(actor, Accion.SORTEAR, competicion_id, deporte_id)
         competicion, fase = self._localizar(competicion_id, fase_id)
 
         inscritos = [p.id for p in self._participantes.de_competicion(competicion_id)]

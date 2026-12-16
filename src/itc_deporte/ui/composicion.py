@@ -19,7 +19,6 @@ aplicación —así fue como «crear la primera competición» pudo estar roto s
 nadie lo viera. Los datos de muestra viven ahora en `tests/ui/sistema.py`, que
 es su sitio.
 """
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -33,6 +32,7 @@ from ..aplicacion.servicios import (
     ServicioDeCompeticiones,
     ServicioDeCuadroFinal,
     ServicioDeInscripciones,
+    ServicioDeJugadores,
     ServicioDeRegistradores,
     ServicioDeResultados,
     ServicioDeSorteo,
@@ -73,15 +73,16 @@ ERRORES_DE_RED = (httpx.TransportError,)
 class Servicios:
     """Todo lo que la interfaz puede pedirle al sistema."""
 
-    competiciones: ServicioDeCompeticiones
-    inscripciones: ServicioDeInscripciones
-    sorteo: ServicioDeSorteo
-    resultados: ServicioDeResultados
-    clasificacion: ServicioDeClasificacion
-    cuadro: ServicioDeCuadroFinal
-    registradores: ServicioDeRegistradores
+    competiciones: Any
+    inscripciones: Any
+    sorteo: Any
+    resultados: Any
+    clasificacion: Any
+    cuadro: Any
+    registradores: Any
+    jugadores: Any
     autenticador: Any
-    politica: Politica
+    politica: Any
 
 
 def construir(secretos: Any = None, token: str | None = None) -> Servicios:
@@ -139,6 +140,7 @@ def ensamblar(repositorios, autenticador) -> Servicios:
         registradores=ServicioDeRegistradores(
             competiciones, concesiones, autenticador, politica
         ),
+        jugadores=ServicioDeJugadores(competiciones, participantes, politica),
         autenticador=autenticador,
         politica=politica,
     )

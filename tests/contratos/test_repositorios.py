@@ -12,6 +12,7 @@ ejecutan a través de quien las hereda.
 
 from __future__ import annotations
 
+import inspect
 import pytest
 
 from itc_deporte.aplicacion.permisos import Concesion, Rol
@@ -98,6 +99,13 @@ class ContratoDeCompeticiones:
 
     def test_eliminar_lo_que_no_existe_no_revienta(self, repositorio):
         repositorio.eliminar("fantasma")
+
+    def test_deporte_de_devuelve_id(self, repositorio):
+        repositorio.guardar(competicion())
+        assert repositorio.deporte_de("c1") == "microfutbol"
+
+    def test_deporte_de_inexistente_es_none(self, repositorio):
+        assert repositorio.deporte_de("fantasma") is None
 
     def test_admite_una_casilla_de_cuadro_totalmente_vacia(self, repositorio):
         """Una ronda del cuadro que aún no conoce a ninguno de los dos lados —
@@ -276,34 +284,36 @@ class ContratoDeConcesiones:
         assert isinstance(repositorio, RepositorioDeConcesiones)
 
     def test_lo_otorgado_se_consulta_por_usuario(self, repositorio, usuario):
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
+        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
         assert len(repositorio.de_usuario(usuario)) == 1
 
-    def test_y_por_competicion(self, repositorio, usuario):
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
-        assert len(repositorio.de_competicion("c1")) == 1
+    def test_y_por_deporte(self, repositorio, usuario):
+        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
+        assert len(repositorio.de_deporte("microfutbol")) == 1
 
     def test_un_usuario_sin_concesiones_da_vacio(self, repositorio, usuario):
         assert repositorio.de_usuario(usuario) == ()
 
     def test_otorgar_dos_veces_no_duplica(self, repositorio, usuario):
         for _ in range(2):
-            repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
+            repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
         assert len(repositorio.de_usuario(usuario)) == 1
 
     def test_conserva_el_rol(self, repositorio, usuario):
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
+        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
         assert repositorio.de_usuario(usuario)[0].rol is Rol.REGISTRADOR
 
-    def test_una_concesion_global_no_lleva_competicion(self, repositorio, usuario):
+    def test_una_concesion_global_no_lleva_deporte(self, repositorio, usuario):
         repositorio.otorgar(Concesion(usuario, Rol.ADMIN))
-        assert repositorio.de_usuario(usuario)[0].competicion_id is None
+        assert repositorio.de_usuario(usuario)[0].deporte_id is None
 
-    def test_revocar_una_competicion_no_toca_las_demas(self, repositorio, usuario):
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c1"))
-        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "c2"))
-        repositorio.revocar(usuario, "c1")
-        assert [c.competicion_id for c in repositorio.de_usuario(usuario)] == ["c2"]
+    def test_revocar_un_deporte_no_toca_los_demas(self, repositorio, usuario):
+        # Un registrador no puede tener dos deportes; usamos dos usuarios
+        repositorio.otorgar(Concesion(usuario, Rol.REGISTRADOR, "microfutbol"))
+        repositorio.otorgar(Concesion("u2", Rol.REGISTRADOR, "baloncesto"))
+        repositorio.revocar(usuario, "microfutbol")
+        assert repositorio.de_usuario(usuario) == ()
+        assert len(repositorio.de_deporte("baloncesto")) == 1
 
     def test_revocar_la_global(self, repositorio, usuario):
         repositorio.otorgar(Concesion(usuario, Rol.ADMIN))
@@ -311,7 +321,7 @@ class ContratoDeConcesiones:
         assert repositorio.de_usuario(usuario) == ()
 
     def test_revocar_lo_que_no_existe_no_revienta(self, repositorio, usuario):
-        repositorio.revocar(usuario, "c1")
+        repositorio.revocar(usuario, "microfutbol")
 
 
 # ── Implementaciones ─────────────────────────────────────────────────────────
@@ -353,3 +363,138 @@ class TestConstruccionConDatosIniciales:
     def test_participantes(self):
         repo = ParticipantesEnMemoria([participante("p1"), participante("p2")])
         assert len(repo.de_competicion("c1")) == 2
+
+
+# ── Paridad de puertos ────────────────────────────────────────────────────────
+# Sin red ni credenciales: inspecciona que cada Protocol en aplicacion/puertos.py
+# tenga implementaciones en memoria y Supabase con la MISMA firma.
+# Se ejecuta siempre (no requiere credenciales).
+
+
+class TestParidadDePuertos:
+    """Verifica que cada puerto (Protocol) se implementa en memoria y Supabase
+    con la misma firma. Si falta un método o la firma cambia, el test falla."""
+
+    @staticmethod
+    def _metodos_protocol(nombre_protocol: str) -> dict[str, inspect.Signature]:
+        """Extrae los métodos públicos de un Protocol por su nombre de clase."""
+        from itc_deporte.aplicacion import puertos
+        protocol = getattr(puertos, nombre_protocol)
+        return {
+            nombre: inspect.signature(getattr(protocol, nombre))
+            for nombre in dir(protocol)
+            if not nombre.startswith("_") and callable(getattr(protocol, nombre))
+        }
+
+    @staticmethod
+    def _metodos_clase(clase) -> dict[str, inspect.Signature]:
+        """Extrae los métodos públicos de una clase concreta."""
+        return {
+            nombre: inspect.signature(getattr(clase, nombre))
+            for nombre in dir(clase)
+            if not nombre.startswith("_") and callable(getattr(clase, nombre))
+        }
+
+    def test_competiciones_memoria(self):
+        from itc_deporte.infraestructura.memoria import CompeticionesEnMemoria
+        from itc_deporte.aplicacion.puertos import RepositorioDeCompeticiones
+
+        esperados = self._metodos_protocol("RepositorioDeCompeticiones")
+        reales = self._metodos_clase(CompeticionesEnMemoria)
+        self._assert_paridad("CompeticionesEnMemoria", esperados, reales)
+
+    def test_competiciones_supabase(self):
+        from itc_deporte.infraestructura.supabase.repositorios import (
+            CompeticionesSupabase,
+        )
+        from itc_deporte.aplicacion.puertos import RepositorioDeCompeticiones
+
+        esperados = self._metodos_protocol("RepositorioDeCompeticiones")
+        reales = self._metodos_clase(CompeticionesSupabase)
+        self._assert_paridad("CompeticionesSupabase", esperados, reales)
+
+    def test_participantes_memoria(self):
+        from itc_deporte.infraestructura.memoria import ParticipantesEnMemoria
+        from itc_deporte.aplicacion.puertos import RepositorioDeParticipantes
+
+        esperados = self._metodos_protocol("RepositorioDeParticipantes")
+        reales = self._metodos_clase(ParticipantesEnMemoria)
+        self._assert_paridad("ParticipantesEnMemoria", esperados, reales)
+
+    def test_participantes_supabase(self):
+        from itc_deporte.infraestructura.supabase.repositorios import (
+            ParticipantesSupabase,
+        )
+        from itc_deporte.aplicacion.puertos import RepositorioDeParticipantes
+
+        esperados = self._metodos_protocol("RepositorioDeParticipantes")
+        reales = self._metodos_clase(ParticipantesSupabase)
+        self._assert_paridad("ParticipantesSupabase", esperados, reales)
+
+    def test_enfrentamientos_memoria(self):
+        from itc_deporte.infraestructura.memoria import EnfrentamientosEnMemoria
+        from itc_deporte.aplicacion.puertos import RepositorioDeEnfrentamientos
+
+        esperados = self._metodos_protocol("RepositorioDeEnfrentamientos")
+        reales = self._metodos_clase(EnfrentamientosEnMemoria)
+        self._assert_paridad("EnfrentamientosEnMemoria", esperados, reales)
+
+    def test_enfrentamientos_supabase(self):
+        from itc_deporte.infraestructura.supabase.repositorios import (
+            EnfrentamientosSupabase,
+        )
+        from itc_deporte.aplicacion.puertos import RepositorioDeEnfrentamientos
+
+        esperados = self._metodos_protocol("RepositorioDeEnfrentamientos")
+        reales = self._metodos_clase(EnfrentamientosSupabase)
+        self._assert_paridad("EnfrentamientosSupabase", esperados, reales)
+
+    def test_concesiones_memoria(self):
+        from itc_deporte.infraestructura.autenticacion import ConcesionesEnMemoria
+        from itc_deporte.aplicacion.puertos import RepositorioDeConcesiones
+
+        esperados = self._metodos_protocol("RepositorioDeConcesiones")
+        reales = self._metodos_clase(ConcesionesEnMemoria)
+        self._assert_paridad("ConcesionesEnMemoria", esperados, reales)
+
+    def test_concesiones_supabase(self):
+        from itc_deporte.infraestructura.supabase.repositorios import (
+            ConcesionesSupabase,
+        )
+        from itc_deporte.aplicacion.puertos import RepositorioDeConcesiones
+
+        esperados = self._metodos_protocol("RepositorioDeConcesiones")
+        reales = self._metodos_clase(ConcesionesSupabase)
+        self._assert_paridad("ConcesionesSupabase", esperados, reales)
+
+    def _assert_paridad(
+        self,
+        nombre_adaptador: str,
+        esperados: dict[str, inspect.Signature],
+        reales: dict[str, inspect.Signature],
+    ) -> None:
+        """Falla si falta algún método del puerto o la firma difiere."""
+        faltantes = set(esperados) - set(reales)
+        assert not faltantes, (
+            f"{nombre_adaptador}: faltan métodos del puerto: {sorted(faltantes)}"
+        )
+        # Verificar firma de cada método requerido
+        for nombre, firma_esperada in esperados.items():
+            firma_real = reales[nombre]
+            # Comparar parámetros (ignorar 'self' y tipos que puedan diferir en adaptadores)
+            params_esperados = tuple(
+                p for p in firma_esperada.parameters.values() if p.name != "self"
+            )
+            params_reales = tuple(
+                p for p in firma_real.parameters.values() if p.name != "self"
+            )
+            # Permitir que el adaptador acepte *args/**kwargs adicionales
+            assert len(params_reales) >= len(params_esperados), (
+                f"{nombre_adaptador}.{nombre}: firma incompatible "
+                f"(esperado {len(params_esperados)} params, tiene {len(params_reales)})"
+            )
+            for p_esp, p_real in zip(params_esperados, params_reales):
+                assert p_esp.name == p_real.name, (
+                    f"{nombre_adaptador}.{nombre}: parámetro {p_esp.name!r} "
+                    f"vs {p_real.name!r}"
+                )

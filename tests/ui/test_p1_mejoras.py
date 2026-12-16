@@ -130,7 +130,7 @@ class TestFiltrosDelCalendario:
         equipo elegido en un torneo al calendario de otro, donde puede no
         existir y hacer fallar el widget."""
         app = _entrar(muestra.ADMIN)
-        claves = " ".join(dict(app.session_state).keys())
+        claves = " ".join(app.session_state.keys())
         fase = _fase_de_grupos(liga)
         assert f"cal-equipo-{muestra.MICRO}-{fase.id}" in claves
 

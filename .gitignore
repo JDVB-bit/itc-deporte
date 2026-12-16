@@ -35,6 +35,9 @@ Thumbs.db
 # Editor settings
 .vscode/
 
+# Tool configs
+opencode.json
+
 # Build / distribution
 build/
 dist/

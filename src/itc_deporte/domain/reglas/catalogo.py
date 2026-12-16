@@ -158,6 +158,9 @@ def parametros_de(regla: object) -> dict[str, Any]:
 # Registrar un deporte aquí es darle sus reglas, y a partir de ese momento
 # crear una competición suya las trae puestas. Se pueden ajustar antes de dar
 # de alta la competición; lo que se guarda son las ajustadas.
+#
+# Catálogo cerrado: solo se admiten los cuatro deportes oficiales del ITC.
+# No se permite «a medida» ni identificadores personalizados.
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,12 +207,13 @@ class DeporteDelCatalogo:
 #: diferencia de sets desempata después, no antes.
 _DESEMPATE_POR_SETS = ("puntos", "partidos_ganados", "diferencia")
 
+#: Balonmano usa desempate clásico (puntos, diferencia, a favor) y 3/1/0.
+_DESEMPATE_BALONMANO = ("puntos", "diferencia", "a_favor")
+
 DEPORTES: Mapping[str, DeporteDelCatalogo] = {
     deporte.id: deporte
     for deporte in (
         DeporteDelCatalogo("microfutbol", "Microfútbol", "⚽"),
-        DeporteDelCatalogo("futbol", "Fútbol", "⚽"),
-        DeporteDelCatalogo("futbol_sala", "Fútbol sala", "🥅"),
         DeporteDelCatalogo(
             "baloncesto",
             "Baloncesto",
@@ -225,19 +229,11 @@ DEPORTES: Mapping[str, DeporteDelCatalogo] = {
             desempate=_DESEMPATE_POR_SETS,
         ),
         DeporteDelCatalogo(
-            "tenis_de_mesa",
-            "Tenis de mesa",
-            "🏓",
-            puntuacion="por_sets",
-            desempate=_DESEMPATE_POR_SETS,
-        ),
-        DeporteDelCatalogo(
-            "ajedrez",
-            "Ajedrez",
-            "♟️",
-            # 2/1/0 y no 1/½/0: los puntos de la tabla son enteros. La escala
-            # cambia, el orden que produce es el mismo.
-            parametros=(("victoria", 2), ("empate", 1), ("derrota", 0)),
+            "balonmano",
+            "Balonmano",
+            "🤾",
+            # 3/1/0 clásico; desempate por puntos, diferencia, a favor.
+            desempate=_DESEMPATE_BALONMANO,
         ),
     )
 }
